@@ -1,0 +1,291 @@
+package ai.holix.dialogue
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.ContactsContract
+import android.util.Base64
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.CheckBox
+import android.widget.EditText
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+class MainActivity : AppCompatActivity() {
+    lateinit var store: SettingsStore
+    lateinit var proxy: GatewayProxy
+    private lateinit var web: WebView
+    private var busy = ""
+    private var shot: File? = null
+
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val cameraShot = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = shot
+        if (ok && file != null) finishDevice(busy, true, "Снимок готов.", dataUrl(file.readBytes()))
+        else finishDevice(busy, false, "Снимок отменён.")
+    }
+    private val photoPick = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) {
+            finishDevice(busy, false, "Фото не выбрано.")
+            return@registerForActivityResult
+        }
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        if (bytes == null) finishDevice(busy, false, "Фото не прочиталось.")
+        else finishDevice(busy, true, "Фото выбрано.", dataUrl(bytes))
+    }
+    private val contactPick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = result.data?.data
+        if (uri == null) {
+            finishDevice(busy, false, "Контакт не выбран.")
+            return@registerForActivityResult
+        }
+        finishDevice(busy, true, readContact(uri))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = SettingsStore(this)
+        proxy = GatewayProxy(store)
+        web = WebView(this)
+        setContentView(web)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        prepareWeb()
+        if (!store.seen) askLink() else showPage()
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (store.headUnit) {
+            val audio = getSystemService(AudioManager::class.java)
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            audio.isSpeakerphoneOn = true
+        }
+    }
+
+    private fun askLink() {
+        val form = layoutInflater.inflate(R.layout.link_form, null)
+        val gateway = form.findViewById<EditText>(R.id.gateway)
+        val profile = form.findViewById<EditText>(R.id.profile)
+        val key = form.findViewById<EditText>(R.id.apiKey)
+        val head = form.findViewById<CheckBox>(R.id.headUnit)
+        gateway.setText(store.gateway.ifEmpty { "http://localhost:8001" })
+        profile.setText(store.profile.ifEmpty { "default" })
+        key.setText(store.apiKey)
+        head.isChecked = store.headUnit || SettingsStore.looksLikeHeadUnit(resources.configuration)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.link_title)
+            .setView(form)
+            .setCancelable(false)
+            .setPositiveButton(R.string.open_dialogue) { _, _ ->
+                store.save(gateway.text.toString(), profile.text.toString(), key.text.toString(), head.isChecked)
+                showPage()
+            }
+            .show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun prepareWeb() {
+        web.setBackgroundColor(0xFF03060C.toInt())
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        web.addJavascriptInterface(HolixJs(this), "HolixAndroid")
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread { request.grant(request.resources) }
+            }
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val host = request.url.host ?: return null
+                if (host != "holix.local") return null
+                val path = request.url.path ?: "/"
+                if (path == "/" || path == "/page.html") return pageResponse()
+                if (request.method != "GET") return null
+                val key = request.requestHeaders["X-API-Key"] ?: request.requestHeaders["x-api-key"] ?: ""
+                val reply = proxy.exchange("GET", path, null, null, key)
+                return WebResourceResponse(reply.type, "utf-8", reply.status, "OK", mapOf("Content-Type" to reply.type), reply.body.inputStream())
+            }
+        }
+    }
+
+    private fun showPage() {
+        web.loadUrl("http://holix.local/")
+    }
+
+    private fun pageResponse(): WebResourceResponse {
+        val raw = assets.open("page.html").bufferedReader().use { it.readText() }
+        val boot = buildString {
+            append("<script>")
+            append("try{sessionStorage.setItem('holix_voice_key',").append(quote(store.apiKey)).append(");}catch(e){}")
+            append("document.documentElement.dataset.app='native';")
+            append("document.documentElement.dataset.platform='android';")
+            if (store.headUnit) append("document.documentElement.dataset.hu='1';")
+            append("window.fetch=(function(orig){return function(input,init){var url=typeof input==='string'?input:(input&&input.url)||'';var path=url;try{path=new URL(url,location.href).pathname;}catch(e){}var method=((init&&init.method)||'GET').toUpperCase();if(method!=='GET'&&(path==='/settings'||path==='/print'||path.indexOf('/media/')===0)){var headers=(init&&init.headers)||{};var key=headers['X-API-Key']||headers['x-api-key']||'';var body=init&&init.body?String(init.body):'';var parsed=JSON.parse(window.HolixAndroid.proxy(path,method,body,String(key)));return Promise.resolve(new Response(parsed.body,{status:parsed.status,headers:{'Content-Type':parsed.type||'application/json'}}));}return orig(input,init);};})(window.fetch.bind(window));")
+            append("</script>")
+        }
+        val html = raw
+            .replace("<head>", "<head>$boot")
+            .replace("__HOLIX_GATEWAY__", store.gateway)
+            .replace("__HOLIX_PROFILE__", store.profile)
+        val bytes = html.toByteArray()
+        return WebResourceResponse("text/html", "utf-8", 200, "OK", emptyMap(), bytes.inputStream())
+    }
+
+    fun onHolixMessage(json: String) {
+        val body = JSONObject(json)
+        val id = body.optString("id")
+        val action = body.optString("action")
+        if (action == "link") {
+            store.save(body.optString("gateway"), body.optString("profile"), body.optString("apiKey"), store.headUnit)
+            return
+        }
+        if (busy.isNotEmpty()) {
+            finishDevice(id, false, "Подождите, устройство занято.")
+            return
+        }
+        busy = id
+        when (action) {
+            "call" -> dial(body.optString("number"), id)
+            "sms" -> sms(body.optString("number"), body.optString("text"), id)
+            "camera" -> capture()
+            "photo" -> photoPick.launch("image/*")
+            "contacts" -> pickContact()
+            "notify" -> notify(body.optString("text"), id)
+            "location" -> locate(id)
+            "share" -> share(body.optString("text"), id)
+            "open" -> openLink(body.optString("url"), id)
+            else -> finishDevice(id, false, "Неизвестное действие.")
+        }
+    }
+
+    private fun dial(number: String, id: String) {
+        val phone = digits(number)
+        if (phone.isEmpty()) {
+            finishDevice(id, false, "Назовите номер.")
+            return
+        }
+        launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")), id, "Открыл набор $phone.")
+    }
+
+    private fun sms(number: String, text: String, id: String) {
+        val phone = digits(number)
+        if (phone.isEmpty()) {
+            finishDevice(id, false, "Назовите номер.")
+            return
+        }
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")).putExtra("sms_body", text)
+        launch(intent, id, "Открыл сообщение для $phone.")
+    }
+
+    private fun capture() {
+        val file = File(cacheDir, "shot.jpg")
+        shot = file
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        cameraShot.launch(uri)
+    }
+
+    private fun pickContact() {
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        contactPick.launch(intent)
+    }
+
+    private fun notify(text: String, id: String) {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val channel = "holix"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(channel, "Holix", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val notice = androidx.core.app.NotificationCompat.Builder(this, channel)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("Holix")
+            .setContentText(text.ifEmpty { "Сообщение" })
+            .build()
+        manager.notify(1, notice)
+        finishDevice(id, true, "Уведомление показано.")
+    }
+
+    private fun locate(id: String) {
+        val manager = getSystemService(android.location.LocationManager::class.java)
+        val spot = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+            .firstNotNullOfOrNull { provider ->
+                runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+            }
+        if (spot == null) finishDevice(id, false, "Место ещё не известно.")
+        else finishDevice(id, true, "Широта ${spot.latitude}, долгота ${spot.longitude}.")
+    }
+
+    private fun share(text: String, id: String) {
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        launch(Intent.createChooser(intent, "Holix"), id, "Открыл отправку.")
+    }
+
+    private fun openLink(raw: String, id: String) {
+        val uri = Uri.parse(raw)
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
+            finishDevice(id, false, "Нужна ссылка http или https.")
+            return
+        }
+        launch(Intent(Intent.ACTION_VIEW, uri), id, "Открыл ссылку.")
+    }
+
+    private fun launch(intent: Intent, id: String, done: String) {
+        try {
+            startActivity(intent)
+            finishDevice(id, true, done)
+        } catch (_: Exception) {
+            finishDevice(id, false, "Система не открыла действие.")
+        }
+    }
+
+    private fun readContact(uri: Uri): String {
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return "Контакт пуст."
+            val name = cursor.getString(0) ?: ""
+            val number = cursor.getString(1) ?: ""
+            return listOf(name, number).filter { it.isNotBlank() }.joinToString(", ").ifEmpty { "Контакт пуст." }
+        }
+        return "Контакт не прочитался."
+    }
+
+    private fun finishDevice(id: String, ok: Boolean, text: String, image: String? = null) {
+        if (busy == id) busy = ""
+        val result = JSONObject().put("ok", ok).put("text", text)
+        if (image != null) result.put("image", image)
+        web.evaluateJavascript("window.holixDeviceResult(${quote(id)}, $result)", null)
+    }
+
+    private fun digits(raw: String) = raw.filter { "+0123456789".contains(it) }
+
+    private fun dataUrl(bytes: ByteArray): String {
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ""
+        val scale = 1280f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val sized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt(), (bitmap.height * scale).toInt(), true) else bitmap
+        val out = ByteArrayOutputStream()
+        sized.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+}

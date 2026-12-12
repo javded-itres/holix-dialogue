@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Holix</string>
+    <string name="link_title">Связь со шлюзом</string>
+    <string name="link_hint">На телефоне и в машине укажите адрес компьютера в локальной сети.</string>
+    <string name="gateway">Адрес шлюза</string>
+    <string name="profile">Профиль</string>
+    <string name="api_key">Ключ API</string>
+    <string name="head_unit">Головное устройство</string>
+    <string name="open_dialogue">Открыть диалог</string>
+</resources>

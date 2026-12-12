@@ -1,0 +1,87 @@
+import SwiftUI
+
+struct RootView: View {
+    @StateObject private var settings = DialogueSettings()
+    @State private var showLink = false
+    @AppStorage("holix.dialogue.seen") private var seen = false
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(red: 0.02, green: 0.06, blue: 0.09).ignoresSafeArea()
+            DialogueWebView(settings: settings)
+        }
+        .sheet(isPresented: $showLink) {
+            LinkSheet(settings: settings)
+        }
+        .onAppear {
+            #if os(iOS)
+            if !seen {
+                showLink = true
+            }
+            GatewayReachability.prepare(settings.gateway)
+            #else
+            if !seen {
+                seen = true
+                showLink = true
+            }
+            #endif
+        }
+    }
+}
+
+private struct LinkSheet: View {
+    @ObservedObject var settings: DialogueSettings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        #if os(macOS)
+        NavigationStack {
+            Form {
+                TextField("Адрес шлюза", text: $settings.gateway)
+                TextField("Профиль", text: $settings.profile)
+                SecureField("Ключ API", text: $settings.apiKey)
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Связь со шлюзом")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Открыть диалог") {
+                        settings.save()
+                        dismiss()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .frame(width: 460, height: 250)
+        #else
+        NavigationStack {
+            Form {
+                Section {
+                    Text("По умолчанию шлюз — http://localhost:8001. Впишите другой адрес, если шлюз на другом компьютере. Когда iPhone спросит про локальную сеть, разрешите доступ.")
+                }
+                TextField("Адрес шлюза", text: $settings.gateway)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                TextField("Профиль", text: $settings.profile)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                SecureField("Ключ API", text: $settings.apiKey)
+            }
+            .navigationTitle("Связь со шлюзом")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Открыть диалог") {
+                        settings.save()
+                        GatewayReachability.prepare(settings.gateway)
+                        UserDefaults.standard.set(true, forKey: "holix.dialogue.seen")
+                        dismiss()
+                    }
+                }
+            }
+        }
+        #endif
+    }
+}

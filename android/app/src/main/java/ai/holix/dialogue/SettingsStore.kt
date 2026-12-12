@@ -1,0 +1,56 @@
+package ai.holix.dialogue
+
+import android.content.Context
+import android.content.res.Configuration
+
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("holix.dialogue", Context.MODE_PRIVATE)
+
+    var gateway: String
+        get() = prefs.getString("gateway", "") ?: ""
+        set(value) = prefs.edit().putString("gateway", normalize(value)).apply()
+
+    var profile: String
+        get() = prefs.getString("profile", "default") ?: "default"
+        set(value) = prefs.edit().putString("profile", cleanProfile(value)).apply()
+
+    var apiKey: String
+        get() = prefs.getString("apiKey", "") ?: ""
+        set(value) = prefs.edit().putString("apiKey", value.trim()).apply()
+
+    var seen: Boolean
+        get() = prefs.getBoolean("seen", false)
+        set(value) = prefs.edit().putBoolean("seen", value).apply()
+
+    var headUnit: Boolean
+        get() = prefs.getBoolean("headUnit", false)
+        set(value) = prefs.edit().putBoolean("headUnit", value).apply()
+
+    fun save(gateway: String, profile: String, apiKey: String, headUnit: Boolean) {
+        this.gateway = gateway
+        this.profile = profile
+        this.apiKey = apiKey
+        this.headUnit = headUnit
+        seen = true
+    }
+
+    companion object {
+        fun normalize(raw: String): String {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isEmpty()) return "http://localhost:8001"
+            return if (trimmed.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) trimmed else "http://$trimmed"
+        }
+
+        fun cleanProfile(raw: String): String {
+            val name = raw.trim()
+            return if (name.matches(Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"))) name else "default"
+        }
+
+        fun looksLikeHeadUnit(configuration: Configuration): Boolean {
+            val mode = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+            if (mode == Configuration.UI_MODE_TYPE_CAR) return true
+            return configuration.smallestScreenWidthDp >= 600 &&
+                configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+    }
+}

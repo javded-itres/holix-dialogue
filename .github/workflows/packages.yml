@@ -1,0 +1,152 @@
+# Build installable Holix Dialogue packages.
+# Push to main uploads the artifacts. A tag v* also publishes a GitHub Release.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web (Linux, Windows, macOS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the page server
+        run: python3 -m py_compile web/server.py
+
+      - name: Pack the page
+        run: |
+          set -euo pipefail
+          stage="dist/HolixDialogue-web"
+          mkdir -p "$stage"
+          cp web/page.html web/server.py README.md LICENSE "$stage/"
+          (cd dist && zip -r -q HolixDialogue-web.zip HolixDialogue-web)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDialogue-web
+          path: dist/HolixDialogue-web.zip
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build the debug APK
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Name the package
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk HolixDialogue-android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDialogue-android
+          path: HolixDialogue-android.apk
+          if-no-files-found: error
+
+  apple:
+    name: macOS and iOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Mac app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -scheme "HolixDialogue macOS" \
+            -destination "platform=macOS" \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build/macos \
+            build
+          app=$(find build/macos/Build/Products -name "Holix Dialogue.app" -type d | head -n 1)
+          test -n "$app"
+          codesign --force --deep --sign - --entitlements macOS/HolixDialogue.entitlements "$app"
+          ditto -c -k --keepParent "$app" HolixDialogue-macos.zip
+
+      - name: Build the iOS app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -scheme "HolixDialogue iOS" \
+            -destination "generic/platform=iOS" \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            -derivedDataPath build/ios \
+            build
+          app=$(find build/ios/Build/Products -name "Holix Dialogue.app" -type d | head -n 1)
+          test -n "$app"
+          ditto -c -k --keepParent "$app" HolixDialogue-ios.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDialogue-macos
+          path: HolixDialogue-macos.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDialogue-ios
+          path: HolixDialogue-ios.zip
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, android, apple]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Holix Dialogue ${{ github.ref_name }}
+          body: |
+            Пакеты клиента живого диалога Holix.
+
+            - `HolixDialogue-macos.zip` — приложение для Mac.
+            - `HolixDialogue-ios.zip` — приложение для iPhone без подписи Apple. На свой телефон его ставит Xcode с Apple ID.
+            - `HolixDialogue-android.apk` — телефон и головное устройство Android.
+            - `HolixDialogue-web.zip` — страница для Linux, Windows и macOS: `python3 server.py`.
+          files: |
+            packages/HolixDialogue-macos.zip
+            packages/HolixDialogue-ios.zip
+            packages/HolixDialogue-android.apk
+            packages/HolixDialogue-web.zip
+          draft: false
+          prerelease: false
+          make_latest: true

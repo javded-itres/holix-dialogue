@@ -1,0 +1,61 @@
+name: HolixDialogue
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "16.0"
+    macOS: "13.0"
+schemes:
+  HolixDialogue macOS:
+    build:
+      targets:
+        HolixDialogue macOS: all
+    run:
+      config: Release
+  HolixDialogue iOS:
+    build:
+      targets:
+        HolixDialogue iOS: all
+    run:
+      config: Release
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  HolixDialogue iOS:
+    type: application
+    platform: iOS
+    sources:
+      - Shared
+      - iOS
+      - path: web/page.html
+        buildPhase: resources
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.holix.dialogue
+      PRODUCT_NAME: Holix Dialogue
+      INFOPLIST_FILE: iOS/Info.plist
+      CODE_SIGN_ENTITLEMENTS: iOS/HolixDialogue.entitlements
+      "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": iOS/HolixDialogue.simulator.entitlements
+      GENERATE_INFOPLIST_FILE: NO
+      TARGETED_DEVICE_FAMILY: "1"
+      CODE_SIGN_STYLE: Automatic
+      DEVELOPMENT_TEAM: 9T5Y7NSM4U
+      SUPPORTS_MACCATALYST: NO
+    dependencies:
+      - sdk: CarPlay.framework
+  HolixDialogue macOS:
+    type: application
+    platform: macOS
+    sources:
+      - Shared
+      - macOS
+      - path: web/page.html
+        buildPhase: resources
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.holix.dialogue.mac
+      PRODUCT_NAME: Holix Dialogue
+      INFOPLIST_FILE: macOS/Info.plist
+      CODE_SIGN_ENTITLEMENTS: macOS/HolixDialogue.entitlements
+      GENERATE_INFOPLIST_FILE: NO
+      ENABLE_APP_SANDBOX: YES
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
