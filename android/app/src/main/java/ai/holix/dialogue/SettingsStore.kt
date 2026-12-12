@@ -7,7 +7,7 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("holix.dialogue", Context.MODE_PRIVATE)
 
     var gateway: String
-        get() = prefs.getString("gateway", "") ?: ""
+        get() = normalize(prefs.getString("gateway", "") ?: "")
         set(value) = prefs.edit().putString("gateway", normalize(value)).apply()
 
     var profile: String
@@ -37,8 +37,16 @@ class SettingsStore(context: Context) {
     companion object {
         fun normalize(raw: String): String {
             val trimmed = raw.trim().trimEnd('/')
-            if (trimmed.isEmpty()) return "http://localhost:8001"
+            if (trimmed.isEmpty() || retired(trimmed)) return "https://messengers.holix-agent.ru"
             return if (trimmed.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) trimmed else "http://$trimmed"
+        }
+
+        private fun retired(raw: String): Boolean {
+            val address = raw.trim().trimEnd('/')
+            return address == "http://localhost:8001" ||
+                address == "http://127.0.0.1:8001" ||
+                address == "http://127.0.0.1:8000" ||
+                address == "http://localhost:8000"
         }
 
         fun cleanProfile(raw: String): String {

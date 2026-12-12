@@ -3,6 +3,8 @@ import WebKit
 #if os(iOS)
 import AVFoundation
 import UIKit
+#else
+import AppKit
 #endif
 
 /// WebKit's custom-scheme handler receives fetch() PUT and POST with an empty body.
@@ -124,7 +126,37 @@ extension DialogueWebView {
             MacChrome.syncCore()
             #endif
         }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            let url = navigationAction.request.url
+            if let url, url.scheme == "http" || url.scheme == "https" {
+                #if os(iOS)
+                UIApplication.shared.open(url)
+                #else
+                NSWorkspace.shared.open(url)
+                #endif
+                decisionHandler(.cancel)
+                return
+            }
+            if url?.path == "/register", let page = URL(string: DialogueWebView.registerPage) {
+                #if os(iOS)
+                UIApplication.shared.open(page)
+                #else
+                NSWorkspace.shared.open(page)
+                #endif
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
+        }
     }
+
+    /// Public registration page. The private sidecar is not inside the app.
+    static let registerPage = "https://messengers.holix-agent.ru/register"
 
     func makeWebView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -170,6 +202,7 @@ extension DialogueWebView {
               var html = try? String(contentsOf: page, encoding: .utf8) else { return }
         html = html.replacingOccurrences(of: "__HOLIX_GATEWAY__", with: settings.gateway)
         html = html.replacingOccurrences(of: "__HOLIX_PROFILE__", with: settings.profile)
+        html = html.replacingOccurrences(of: "__HOLIX_REGISTER__", with: DialogueWebView.registerPage)
         #if os(iOS)
         GatewayReachability.prepare(settings.gateway)
         #endif

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Holix</string>
     <string name="link_title">Связь со шлюзом</string>
-    <string name="link_hint">На телефоне и в машине укажите адрес компьютера в локальной сети.</string>
+    <string name="link_hint">По умолчанию шлюз — https://messengers.holix-agent.ru. Свой адрес нужен, только если шлюз на компьютере рядом.</string>
     <string name="gateway">Адрес шлюза</string>
     <string name="profile">Профиль</string>
     <string name="api_key">Ключ API</string>

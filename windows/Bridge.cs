@@ -57,6 +57,7 @@ public sealed class Bridge
         core.WebMessageReceived += (_, args) => OnMessage(args.WebMessageAsJson);
         core.AddWebResourceRequestedFilter("https://holix.local/*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnResource;
+        core.NavigationStarting += (_, args) => OpenRegister(args);
         core.NavigationCompleted += (_, _) => SyncCore();
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Boot());
     }
@@ -107,9 +108,26 @@ public sealed class Bridge
         var html = File.ReadAllText(source)
             .Replace("__HOLIX_GATEWAY__", _settings.Gateway)
             .Replace("__HOLIX_PROFILE__", _settings.Profile)
+            .Replace("__HOLIX_REGISTER__", RegisterPage)
             .Replace("<head>", "<head><script>try{sessionStorage.setItem('holix_voice_key'," + key + ");}catch(e){}</script>");
         File.WriteAllText(Path.Combine(_site, "index.html"), html);
         _web.CoreWebView2.Navigate("https://holix.local/index.html");
+    }
+
+    private const string RegisterPage = "https://messengers.holix-agent.ru/register";
+
+    private static void OpenRegister(CoreWebView2NavigationStartingEventArgs args)
+    {
+        if (string.IsNullOrEmpty(args.Uri)) return;
+        var local = args.Uri.StartsWith("https://holix.local/", StringComparison.OrdinalIgnoreCase)
+            || args.Uri.StartsWith("https://holix.local", StringComparison.OrdinalIgnoreCase);
+        var register = args.Uri.Contains("/register", StringComparison.OrdinalIgnoreCase);
+        if (local && !register) return;
+        if (!args.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !args.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+        args.Cancel = true;
+        var target = register ? RegisterPage : args.Uri;
+        Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     private void OnResource(object? sender, CoreWebView2WebResourceRequestedEventArgs args)

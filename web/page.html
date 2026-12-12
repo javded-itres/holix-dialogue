@@ -1383,6 +1383,7 @@
     <input id="profile" autocomplete="off" spellcheck="false" value="__HOLIX_PROFILE__">
     <label for="apikey">Ключ API</label>
     <input id="apikey" type="password" autocomplete="off" placeholder="hx_…">
+    <p class="enroll-hint">Нет ключа? <a id="registerlink" href="__HOLIX_REGISTER__">Регистрация</a>. Укажите имя профиля и почту, Telegram или MAX. Ключ диалога придёт туда один раз. Вставьте его в это поле, укажите тот же профиль и сохраните настройки.</p>
     <div class="permit" id="permits" hidden>
       <span class="panel-label">Разрешения</span>
       <button id="devicecall" type="button">Звонок</button>
@@ -1427,6 +1428,38 @@ function normalizeGateway(raw) {
   if (gateway && !/^[a-z][a-z0-9+.-]*:\/\//i.test(gateway)) gateway = "http://" + gateway;
   return gateway;
 }
+const profileNameEl = document.getElementById("profilename");
+function storedLink() {
+  try {
+    return {
+      profile: localStorage.getItem("holix_voice_profile") || "",
+      gateway: localStorage.getItem("holix_voice_gateway") || ""
+    };
+  } catch (err) {
+    return {profile: "", gateway: ""};
+  }
+}
+function restoreLink() {
+  if (document.documentElement.dataset.app === "native") return;
+  const params = new URLSearchParams(location.search);
+  const queryProfile = (params.get("profile") || "").trim();
+  const saved = storedLink();
+  const profile = queryProfile || saved.profile.trim();
+  if (profile) profileEl.value = profile;
+  if (!queryProfile && saved.gateway.trim()) gatewayEl.value = saved.gateway.trim();
+}
+function paintProfile() {
+  const name = profileEl.value.trim();
+  if (profileNameEl && name && name.indexOf("__") !== 0) profileNameEl.textContent = name;
+}
+function rememberLink(link) {
+  paintProfile();
+  if (document.documentElement.dataset.app === "native") return;
+  try {
+    localStorage.setItem("holix_voice_profile", link.profile);
+    localStorage.setItem("holix_voice_gateway", link.gateway);
+  } catch (err) { /* private mode keeps the heading for this visit */ }
+}
 function connection() {
   const gateway = normalizeGateway(gatewayEl.value);
   const profile = profileEl.value.trim();
@@ -1436,6 +1469,8 @@ function connection() {
     key: keyEl.value.trim()
   };
 }
+restoreLink();
+paintProfile();
 const labels = {listening: "слушает", hearing: "слышу", thinking: "думает", speaking: "говорит"};
 const levelEl = document.getElementById("level");
 const phraseEl = document.getElementById("phrase");
@@ -1802,10 +1837,14 @@ function cutIfSpeaking(samples, rate) {
   stopPlayback();
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: "barge"}));
 }
+const speechQueue = [];
+let speechBusy = false;
 function stopPlayback() {
   playHead = 0;
   clipPlaying = false;
+  speechBusy = false;
   voiceUntil = 0;
+  while (speechQueue.length) URL.revokeObjectURL(speechQueue.pop());
   while (playSources.length) {
     const source = playSources.pop();
     source.onended = null;
@@ -1816,40 +1855,38 @@ function stopPlayback() {
   playedSamples = 0;
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
+function pumpSpeech() {
+  if (speechBusy || !speechQueue.length) {
+    if (!speechQueue.length) clipPlaying = false;
+    return;
+  }
+  speechBusy = true;
+  clipPlaying = true;
+  const url = speechQueue.shift();
+  player.onended = () => {
+    URL.revokeObjectURL(url);
+    speechBusy = false;
+    pumpSpeech();
+  };
+  player.src = url;
+  const started = player.play();
+  if (started && started.catch) {
+    started.catch(() => {
+      speechBusy = false;
+      clipPlaying = false;
+      playedSamples = 0;
+    });
+  }
+}
 function enqueuePcm(buf) {
   if (!buf || buf.byteLength < 2) return;
-  ensureVoiceGraph();
   const bytes = buf.byteLength - (buf.byteLength % 2);
-  const pcm = new Int16Array(buf, 0, bytes / 2);
-  const buffer = audioCtx.createBuffer(1, pcm.length, VOICE_RATE);
-  const channel = buffer.getChannelData(0);
-  const fade = Math.min(Math.floor(VOICE_RATE * 0.004), Math.floor(pcm.length / 8));
-  for (let i = 0; i < pcm.length; i++) {
-    let sample = pcm[i] / 32768;
-    if (i < fade) sample *= i / fade;
-    else if (i >= pcm.length - fade) sample *= (pcm.length - 1 - i) / fade;
-    channel[i] = sample;
-  }
-  const now = audioCtx.currentTime;
-  const fadeSec = fade / VOICE_RATE;
-  // Continue a phrase that is still sounding. A fresh phrase starts slightly
-  // ahead, so the output device does not swallow its first syllable.
-  const startAt = playHead > now + 0.03 ? Math.max(now + 0.01, playHead - fadeSec) : now + 0.06;
-  playHead = startAt + buffer.duration;
-  const source = audioCtx.createBufferSource();
-  source.buffer = buffer;
-  source.connect(voiceGain);
-  playSources.push(source);
-  clipPlaying = true;
-  playedSamples += pcm.length;
+  const wav = pcm16ToWav(new Uint8Array(buf, 0, bytes));
+  speechQueue.push(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
+  playedSamples += bytes / 2;
   voicedCut = false;
-  voiceUntil = performance.now() + (startAt - now + buffer.duration) * 1000 + 180;
-  source.onended = () => {
-    const index = playSources.indexOf(source);
-    if (index >= 0) playSources.splice(index, 1);
-    if (!playSources.length) clipPlaying = false;
-  };
-  source.start(startAt);
+  voiceUntil = performance.now() + (bytes / 2 / VOICE_RATE) * 1000 + 180;
+  pumpSpeech();
 }
 function speakBrowser(text) {
   if (playedSamples > 0 || !text || !window.speechSynthesis) return;
@@ -1928,9 +1965,10 @@ function holixCoreToggle() {
 window.holixCoreToggle = holixCoreToggle;
 function paintVoice() {
   const synth = !!(window.speechSynthesis && speechSynthesis.speaking && playedSamples === 0);
-  const audible = clipPlaying || performance.now() < voiceUntil || synth;
-  if (audible && (analyser || synth)) {
-    const energy = synth ? 0.42 + 0.18 * Math.sin(performance.now() / 190) : voiceEnergy();
+  const element = clipPlaying || speechBusy || !player.paused;
+  const audible = element || performance.now() < voiceUntil || synth;
+  if (audible && (analyser || synth || element)) {
+    const energy = (synth || element) ? 0.42 + 0.18 * Math.sin(performance.now() / 190) : voiceEnergy();
     voiceLevel += (energy - voiceLevel) * (energy > voiceLevel ? 0.5 : 0.14);
     if (energy > voiceLevel + 0.05) voicePulse = 1;
     voicePulse *= 0.9;
@@ -1973,8 +2011,10 @@ function resetCallButtons() {
   stopBtn.disabled = true;
   cutBtn.disabled = true;
 }
+let voiceStartTries = 0;
 async function connect(liveCall) {
   const linkNow = connection();
+  rememberLink(linkNow);
   const keyNow = linkNow.key;
   const socketNow = linkNow.gateway + "\n" + linkNow.profile + "\n" + keyNow;
   if (ws && (ws.readyState === 0 || ws.readyState === 1) && socketKey === socketNow) {
@@ -2058,7 +2098,19 @@ async function connect(liveCall) {
     if (msg.type === "tool") { showTool(msg); }
     if (msg.type === "device") handleDeviceRequest(msg);
     if (msg.type === "error") {
-      failText = msg.text || "Ошибка соединения";
+      const text = msg.text || "Ошибка соединения";
+      if (/Voice session failed to start/i.test(text) && voiceStartTries < 2) {
+        voiceStartTries += 1;
+        failText = "";
+        holdStatus = false;
+        setStatus("Подключаю голос…");
+        setTimeout(() => { if (!hangup) watch(); }, 800);
+        return;
+      }
+      voiceStartTries = 0;
+      failText = /Voice session failed to start/i.test(text)
+        ? "Не удалось открыть голосовой сеанс. Проверьте, что шлюз запущен."
+        : text;
       holdStatus = true;
       showState("error");
       setStatus(failText);
@@ -2759,6 +2811,7 @@ if (window.visualViewport) {
   visualViewport.addEventListener("resize", liftKeyboard);
   visualViewport.addEventListener("scroll", liftKeyboard);
 }
+profileEl.addEventListener("input", () => { paintProfile(); });
 for (const field of [gatewayEl, profileEl, keyEl]) {
   field.addEventListener("change", () => { commitConnection(); });
 }

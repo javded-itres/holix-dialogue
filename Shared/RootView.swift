@@ -58,7 +58,7 @@ private struct LinkSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("По умолчанию шлюз — http://localhost:8001. Впишите другой адрес, если шлюз на другом компьютере. Когда iPhone спросит про локальную сеть, разрешите доступ.")
+                    Text("По умолчанию шлюз — https://messengers.holix-agent.ru. Впишите другой адрес, если шлюз на своём компьютере. Когда iPhone спросит про локальную сеть, разрешите доступ.")
                 }
                 TextField("Адрес шлюза", text: $settings.gateway)
                     .textInputAutocapitalization(.never)

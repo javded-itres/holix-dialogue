@@ -10,7 +10,7 @@ public sealed class SettingsStore
     private static readonly Regex ProfileName = new(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
     private readonly string _path;
 
-    public string Gateway { get; set; } = "http://localhost:8001";
+    public string Gateway { get; set; } = "https://messengers.holix-agent.ru";
     public string Profile { get; set; } = "default";
     public string ApiKey { get; set; } = "";
     public bool CoreVisible { get; set; } = true;
@@ -56,9 +56,18 @@ public sealed class SettingsStore
     public static string NormalizeGateway(string? raw)
     {
         var address = (raw ?? "").Trim().TrimEnd('/');
-        if (address.Length == 0) return "http://localhost:8001";
+        if (address.Length == 0 || IsRetiredDefault(address)) return "https://messengers.holix-agent.ru";
         if (!Scheme.IsMatch(address)) address = "http://" + address;
         return address;
+    }
+
+    private static bool IsRetiredDefault(string address)
+    {
+        var trimmed = address.Trim().TrimEnd('/');
+        return trimmed is "http://localhost:8001"
+            or "http://127.0.0.1:8001"
+            or "http://127.0.0.1:8000"
+            or "http://localhost:8000";
     }
 
     public static string NormalizeProfile(string? raw)

@@ -26,6 +26,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 class MainActivity : AppCompatActivity() {
+    private val REGISTER_PAGE = "https://messengers.holix-agent.ru/register"
     lateinit var store: SettingsStore
     lateinit var proxy: GatewayProxy
     private lateinit var web: WebView
@@ -83,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         val profile = form.findViewById<EditText>(R.id.profile)
         val key = form.findViewById<EditText>(R.id.apiKey)
         val head = form.findViewById<CheckBox>(R.id.headUnit)
-        gateway.setText(store.gateway.ifEmpty { "http://localhost:8001" })
+        gateway.setText(store.gateway.ifEmpty { "https://messengers.holix-agent.ru" })
         profile.setText(store.profile.ifEmpty { "default" })
         key.setText(store.apiKey)
         head.isChecked = store.headUnit || SettingsStore.looksLikeHeadUnit(resources.configuration)
@@ -112,6 +113,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url ?: return false
+                if (url.scheme == "http" || url.scheme == "https") {
+                    if (url.host == "holix.local" && url.path != "/register") return false
+                    val target = if (url.path == "/register" || url.host == "holix.local") {
+                        Uri.parse(REGISTER_PAGE)
+                    } else {
+                        url
+                    }
+                    startActivity(Intent(Intent.ACTION_VIEW, target))
+                    return true
+                }
+                return false
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host ?: return null
                 if (host != "holix.local") return null
@@ -144,6 +160,7 @@ class MainActivity : AppCompatActivity() {
             .replace("<head>", "<head>$boot")
             .replace("__HOLIX_GATEWAY__", store.gateway)
             .replace("__HOLIX_PROFILE__", store.profile)
+            .replace("__HOLIX_REGISTER__", REGISTER_PAGE)
         val bytes = html.toByteArray()
         return WebResourceResponse("text/html", "utf-8", 200, "OK", emptyMap(), bytes.inputStream())
     }

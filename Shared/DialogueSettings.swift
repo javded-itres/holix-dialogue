@@ -9,7 +9,8 @@ final class DialogueSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 
     init() {
-        gateway = defaults.string(forKey: "holix.dialogue.gateway") ?? "http://localhost:8001"
+        let stored = defaults.string(forKey: "holix.dialogue.gateway") ?? ""
+        gateway = Self.retiredDefault(stored) ? "https://messengers.holix-agent.ru" : Self.normalizedGateway(stored)
         profile = defaults.string(forKey: "holix.dialogue.profile") ?? "default"
         apiKey = defaults.string(forKey: "holix.dialogue.apiKey") ?? ""
     }
@@ -26,11 +27,21 @@ final class DialogueSettings: ObservableObject {
     static func normalizedGateway(_ raw: String) -> String {
         var address = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while address.hasSuffix("/") { address.removeLast() }
-        if address.isEmpty { return "http://localhost:8001" }
+        if address.isEmpty || Self.retiredDefault(address) { return "https://messengers.holix-agent.ru" }
         if address.range(of: #"^[a-z][a-z0-9+.-]*://"#, options: [.regularExpression, .caseInsensitive]) == nil {
             address = "http://" + address
         }
         return address
+    }
+
+    private static func retiredDefault(_ raw: String) -> Bool {
+        let address = raw.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return [
+            "http://localhost:8001",
+            "http://127.0.0.1:8001",
+            "http://127.0.0.1:8000",
+            "http://localhost:8000",
+        ].contains(address)
     }
 
     static func normalizedProfile(_ raw: String) -> String {

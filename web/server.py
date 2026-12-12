@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.server
+import os
 import re
 import socket
 import urllib.error
@@ -12,7 +13,7 @@ from pathlib import Path
 
 PAGE = Path(__file__).with_name("page.html")
 DEFAULT_PORT = 8094
-DEFAULT_GATEWAY = "http://127.0.0.1:8000"
+DEFAULT_GATEWAY = "https://messengers.holix-agent.ru"
 _MEDIA = re.compile(r"^/media/([A-Za-z0-9_-]{8,128})$")
 
 
@@ -33,12 +34,21 @@ def with_profile(path: str, profile: str) -> str:
     return f"{path}{joiner}profile={urllib.parse.quote(name)}"
 
 
+def register_url() -> str:
+    """Where the private registration page lives. Same host uses /register."""
+    raw = os.environ.get("HOLIX_REGISTER_URL", "/register").strip() or "/register"
+    if raw.startswith("/") or raw.startswith("http://") or raw.startswith("https://"):
+        return raw
+    return "/register"
+
+
 def render_page(gateway: str, profile: str = "default") -> bytes:
     """Fill the page with the gateway and the profile the browser should call."""
     base = gateway.strip().rstrip("/") or DEFAULT_GATEWAY
     html = PAGE.read_text(encoding="utf-8")
     html = html.replace("__HOLIX_GATEWAY__", base)
     html = html.replace("__HOLIX_PROFILE__", profile_name(profile))
+    html = html.replace("__HOLIX_REGISTER__", register_url())
     return html.encode("utf-8")
 
 
