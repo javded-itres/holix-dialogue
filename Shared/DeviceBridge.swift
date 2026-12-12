@@ -46,10 +46,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandler, CLLocationManagerDel
         }
         if action == "voice" {
             let speaking = body["speaking"] as? Bool ?? false
-            let voice = (body["voice"] as? NSNumber)?.doubleValue ?? 0
-            let pulse = (body["pulse"] as? NSNumber)?.doubleValue ?? 0
-            DispatchQueue.main.async {
-                CorePanel.shared.setSpeech(speaking: speaking, voice: voice, pulse: pulse)
+            let scale = (body["scale"] as? NSNumber)?.doubleValue ?? 0.9
+            let bright = (body["bright"] as? NSNumber)?.doubleValue ?? 1
+            MainActor.assumeIsolated {
+                CorePanel.shared.setFrame(speaking: speaking, scale: scale, bright: bright)
             }
             return
         }

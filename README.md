@@ -11,7 +11,8 @@ GitHub Actions собирает пакеты на каждый push в `main`. �
 | macOS | `HolixDialogue-macos.zip` |
 | iPhone | `HolixDialogue-ios.zip` |
 | Android, телефон и головное устройство | `HolixDialogue-android.apk` |
-| Linux, Windows и веб | `HolixDialogue-web.zip` |
+| Linux и веб | `HolixDialogue-web.zip` |
+| Windows | `HolixDialogue-windows.zip` |
 
 Архив для iPhone собран без подписи Apple. На свой телефон приложение ставится из Xcode с Apple ID. Пакет Android ставится как обычный APK. Веб-архив запускается так: `python3 server.py --gateway http://127.0.0.1:8001 --profile default`.
 
@@ -36,6 +37,17 @@ xcodebuild -scheme "HolixDialogue iOS" -destination "generic/platform=iOS Simula
 ```
 
 Кнопка «Связь» задаёт адрес шлюза, профиль и ключ. На iPhone это адрес компьютера в локальной сети. Установка на свой iPhone идёт через Xcode с Apple ID.
+
+## Windows
+
+Окно Holix на Windows повторяет Mac: то же ядро, боковое меню, вкладки и плавающее ядро. Нужны [.NET 8 SDK](https://dotnet.microsoft.com/download) и среда выполнения [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (на Windows 11 она уже есть).
+
+```bash
+dotnet publish windows/HolixDialogue.csproj -c Release -r win-x64 --self-contained true -o dist/HolixDialogue
+dist/HolixDialogue/HolixDialogue.exe
+```
+
+Кнопка «Связь» в настройках задаёт адрес шлюза, профиль и ключ. Сочетания вкладок те же, что на Mac, только с Ctrl вместо Command: Ctrl+1 ядро, Ctrl+2 чат, Ctrl+3 генерации.
 
 ## Android
 

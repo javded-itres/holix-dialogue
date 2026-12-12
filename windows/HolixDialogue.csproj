@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>HolixDialogue</RootNamespace>
+    <AssemblyName>HolixDialogue</AssemblyName>
+    <ApplicationTitle>Holix Dialogue</ApplicationTitle>
+    <Product>Holix Dialogue</Product>
+    <Company>Holix</Company>
+    <Version>1.0.0</Version>
+    <Platforms>x64</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="System.Device.Location" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\web\page.html" Link="page.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Small always-on-top core. It stays above other apps while Holix is running.
 @MainActor
@@ -14,19 +15,21 @@ final class CorePanel: NSObject, NSWindowDelegate {
     private override init() {
         panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: side, height: side),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         super.init()
         panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        // Above a fullscreen window, otherwise the menu opens behind it.
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.becomesKeyOnlyIfNeeded = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -36,6 +39,31 @@ final class CorePanel: NSObject, NSWindowDelegate {
         orb.onHide = { [weak self] in self?.hide() }
         orb.onOpen = { [weak self] in self?.openMain() }
         orb.onSettings = { [weak self] in self?.openSettings() }
+        orb.onToggle = { [weak self] in self?.toggleAgent() }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keepAboveFullscreen),
+            name: NSWindow.didEnterFullScreenNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(keepAboveFullscreen),
+            name: NSWindow.didExitFullScreenNotification,
+            object: nil
+        )
+    }
+
+    @objc private func keepAboveFullscreen() {
+        guard isShown else { return }
+        panel.orderFrontRegardless()
+    }
+
+    private func toggleAgent() {
+        MacChrome.webView?.evaluateJavaScript(
+            "window.holixCoreToggle&&window.holixCoreToggle()",
+            completionHandler: nil
+        )
     }
 
     var isShown: Bool {
@@ -58,9 +86,8 @@ final class CorePanel: NSObject, NSWindowDelegate {
         tellPage(true)
     }
 
-    /// `voice` is the page's `--voice` (0...100). `pulse` is 0...1.
-    func setSpeech(speaking: Bool, voice: Double, pulse: Double) {
-        orb.setSpeech(speaking: speaking, voice: CGFloat(voice), pulse: CGFloat(pulse))
+    func setFrame(speaking: Bool, scale: Double, bright: Double) {
+        orb.setFrame(speaking: speaking, scale: CGFloat(scale), bright: CGFloat(bright))
     }
 
     func hide() {
@@ -116,40 +143,36 @@ private final class CoreOrbView: NSView {
     var onHide: (() -> Void)?
     var onOpen: (() -> Void)?
     var onSettings: (() -> Void)?
+    var onToggle: (() -> Void)?
+    private var downScreen = NSPoint.zero
+    private var downOrigin = NSPoint.zero
+    private var dragged = false
     private var angleA: CGFloat = 0
     private var angleB: CGFloat = 0
     private var angleC: CGFloat = 0
-    private var speakPhase: CGFloat = 0
     private var speaking = false
-    private var voice: CGFloat = 0
-    private var voiceTarget: CGFloat = 0
-    private var pulse: CGFloat = 0
-    private var pulseTarget: CGFloat = 0
+    private var scale: CGFloat = 0.9
+    private var bright: CGFloat = 1
     private var timer: Timer?
 
-    func setSpeech(speaking: Bool, voice: CGFloat, pulse: CGFloat) {
+    func setFrame(speaking: Bool, scale: CGFloat, bright: CGFloat) {
         self.speaking = speaking
-        voiceTarget = speaking ? min(100, max(0, voice)) : 0
-        pulseTarget = speaking ? min(1, max(0, pulse)) : 0
-        if !speaking { speakPhase = 0 }
+        if scale > 0.4 && scale < 1.8 { self.scale = scale }
+        if bright > 0.4 && bright < 2.5 { self.bright = bright }
+        needsDisplay = true
     }
 
     override var isOpaque: Bool { false }
 
     func start() {
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        let started = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            let step = CGFloat.pi * 2 / 30
-            self.angleA += step / 36
-            self.angleB -= step / 22
-            self.angleC += step / 48
-            self.voice += (self.voiceTarget - self.voice) * 0.45
-            self.pulse += (self.pulseTarget - self.pulse) * 0.5
-            if self.speaking {
-                self.speakPhase += (1 / 30) / 0.85
-                if self.speakPhase >= 1 { self.speakPhase -= 1 }
-            }
+            let t = CACurrentMediaTime() - started
+            self.angleA = CGFloat(t * 2 * .pi / 36)
+            self.angleB = CGFloat(-t * 2 * .pi / 22)
+            self.angleC = CGFloat(t * 2 * .pi / 48)
             self.needsDisplay = true
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -161,7 +184,29 @@ private final class CoreOrbView: NSView {
         timer = nil
     }
 
+    override func mouseDown(with event: NSEvent) {
+        downScreen = NSEvent.mouseLocation
+        downOrigin = window?.frame.origin ?? .zero
+        dragged = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let now = NSEvent.mouseLocation
+        let dx = now.x - downScreen.x
+        let dy = now.y - downScreen.y
+        if hypot(dx, dy) > 4 { dragged = true }
+        guard dragged else { return }
+        window?.setFrameOrigin(NSPoint(x: downOrigin.x + dx, y: downOrigin.y + dy))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if !dragged { onToggle?() }
+        dragged = false
+    }
+
     override func rightMouseDown(with event: NSEvent) {
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
         let menu = NSMenu()
         let open = NSMenuItem(title: "Открыть Holix", action: #selector(openMain), keyEquivalent: "")
         let settings = NSMenuItem(title: "Настройки…", action: #selector(showSettings), keyEquivalent: "")
@@ -171,7 +216,8 @@ private final class CoreOrbView: NSView {
             menu.addItem(item)
             if item === settings { menu.addItem(.separator()) }
         }
-        NSMenu.popUpContextMenu(menu, with: event, for: self)
+        let point = convert(event.locationInWindow, from: nil)
+        menu.popUp(positioning: nil, at: point, in: self)
     }
 
     @objc private func openMain() { onOpen?() }
@@ -195,11 +241,6 @@ private final class CoreOrbView: NSView {
         ring(cg, radius: radius * 0.78, width: 1.2, color: gold, dashes: [1.2, 4.8], turn: angleB)
         ring(cg, radius: radius * 0.64, width: 1.3, color: speaking ? spoken : ice, dashes: [28, 11, 5, 14], turn: angleC)
 
-        // Same timing as the page: 0.85s speak pulse, or the live voice scale while audio plays.
-        let eased = 0.5 - 0.5 * cos(speakPhase * .pi * 2)
-        let voiceOn = speaking && (voice > 8 || pulse > 0.12)
-        let scale = voiceOn ? (0.96 + voice / 340 + pulse / 22) : (speaking ? (0.96 + 0.14 * eased) : 0.9)
-        let bright = voiceOn ? (1.04 + voice / 180) : (speaking ? (1 + 0.25 * eased) : 1)
         cg.saveGState()
         cg.scaleBy(x: scale, y: scale)
         if let core = CGGradient(

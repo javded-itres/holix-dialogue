@@ -40,6 +40,29 @@ jobs:
           path: dist/HolixDialogue-web.zip
           if-no-files-found: error
 
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish the desktop app
+        run: dotnet publish windows/HolixDialogue.csproj -c Release -r win-x64 --self-contained true -o dist/HolixDialogue
+
+      - name: Pack the app
+        shell: pwsh
+        run: Compress-Archive -Path dist/HolixDialogue/* -DestinationPath HolixDialogue-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDialogue-windows
+          path: HolixDialogue-windows.zip
+          if-no-files-found: error
+
   android:
     name: Android
     runs-on: ubuntu-latest

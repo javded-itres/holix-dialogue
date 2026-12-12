@@ -1,0 +1,77 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace HolixDialogue;
+
+public sealed class SettingsStore
+{
+    private static readonly Regex Scheme = new(@"^[a-z][a-z0-9+.-]*://", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ProfileName = new(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+    private readonly string _path;
+
+    public string Gateway { get; set; } = "http://localhost:8001";
+    public string Profile { get; set; } = "default";
+    public string ApiKey { get; set; } = "";
+    public bool CoreVisible { get; set; } = true;
+    public double CoreX { get; set; } = double.NaN;
+    public double CoreY { get; set; } = double.NaN;
+
+    public SettingsStore()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HolixDialogue");
+        Directory.CreateDirectory(dir);
+        _path = Path.Combine(dir, "settings.json");
+        Load();
+    }
+
+    public void Save()
+    {
+        Gateway = NormalizeGateway(Gateway);
+        Profile = NormalizeProfile(Profile);
+        var json = JsonSerializer.Serialize(new Persisted(Gateway, Profile, ApiKey, CoreVisible, CoreX, CoreY));
+        File.WriteAllText(_path, json);
+    }
+
+    private void Load()
+    {
+        if (!File.Exists(_path)) return;
+        try
+        {
+            var stored = JsonSerializer.Deserialize<Persisted>(File.ReadAllText(_path));
+            if (stored == null) return;
+            Gateway = NormalizeGateway(stored.Gateway);
+            Profile = NormalizeProfile(stored.Profile);
+            ApiKey = stored.ApiKey ?? "";
+            CoreVisible = stored.CoreVisible;
+            CoreX = stored.CoreX;
+            CoreY = stored.CoreY;
+        }
+        catch (JsonException)
+        {
+            // A broken settings file falls back to the defaults.
+        }
+    }
+
+    public static string NormalizeGateway(string? raw)
+    {
+        var address = (raw ?? "").Trim().TrimEnd('/');
+        if (address.Length == 0) return "http://localhost:8001";
+        if (!Scheme.IsMatch(address)) address = "http://" + address;
+        return address;
+    }
+
+    public static string NormalizeProfile(string? raw)
+    {
+        var name = (raw ?? "").Trim();
+        return ProfileName.IsMatch(name) ? name : "default";
+    }
+
+    private sealed record Persisted(
+        string Gateway,
+        string Profile,
+        string? ApiKey,
+        bool CoreVisible,
+        double CoreX,
+        double CoreY);
+}

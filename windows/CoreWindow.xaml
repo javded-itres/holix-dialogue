@@ -1,0 +1,17 @@
+<Window x:Class="HolixDialogue.CoreWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ядро"
+        Width="120"
+        Height="120"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        ShowActivated="False">
+  <Grid x:Name="Root" Background="Transparent" MouseLeftButtonDown="OnPress" MouseMove="OnMove" MouseLeftButtonUp="OnRelease" MouseRightButtonUp="OnMenu">
+    <Canvas x:Name="Stage" Width="120" Height="120" IsHitTestVisible="False" />
+  </Grid>
+</Window>

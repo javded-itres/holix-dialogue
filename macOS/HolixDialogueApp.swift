@@ -40,6 +40,10 @@ struct HolixDialogueMacApp: App {
                 Button("Настройки…") { MacChrome.showSettings() }
                     .keyboardShortcut(",", modifiers: .command)
                 Button("Показать ядро") { CorePanel.shared.show() }
+                Button("Боковое меню") {
+                    MacChrome.webView?.evaluateJavaScript("window.holixSidebarToggle&&window.holixSidebarToggle()")
+                }
+                .keyboardShortcut("\\", modifiers: .command)
             }
         }
     }
