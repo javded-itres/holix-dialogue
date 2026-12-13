@@ -10,7 +10,7 @@
   if (document.documentElement.dataset.hu === "1") {
     return;
   }
-  if (platform === "ios" || platform === "android" || (narrow && platform !== "mac")) {
+  if (platform === "ios" || platform === "android" || (narrow && platform !== "mac" && platform !== "windows")) {
     document.documentElement.dataset.phone = "1";
   }
 })();
@@ -495,6 +495,130 @@
     background: rgba(3, 10, 18, 0.55);
   }
   .media { padding: 2px 0 2px 12px; border-left: 2px solid var(--gold); }
+  #chat[hidden], #gens[hidden] { display: none !important; }
+  .gallery {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 12px;
+    align-content: start;
+  }
+  .gallery .empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: rgba(216, 251, 255, 0.55);
+    font-size: 0.9rem;
+  }
+  .gallery .empty[hidden] { display: none; }
+  .gallery .card { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .gallery .slot {
+    min-height: 96px;
+    border-radius: 12px;
+    background: rgba(3, 10, 18, 0.55);
+    display: grid;
+    place-items: center;
+    color: rgba(216, 251, 255, 0.45);
+    overflow: hidden;
+  }
+  .gallery img, .gallery video {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 12px;
+    background: rgba(3, 10, 18, 0.55);
+  }
+  .gallery .file {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(126, 240, 255, 0.35);
+    color: var(--mist);
+    text-decoration: none;
+    word-break: break-word;
+  }
+  .gallery .name {
+    margin: 0;
+    font-size: 0.75rem;
+    color: rgba(216, 251, 255, 0.72);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .gallery .card { cursor: pointer; }
+  .media { cursor: pointer; }
+  #gens { position: relative; }
+  #genviewer {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    background: rgba(6, 10, 16, 0.97);
+  }
+  #genviewer[hidden] { display: none !important; }
+  #genviewer .viewer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  #genviewerstage {
+    min-height: 0;
+    flex: 1;
+    display: grid;
+    place-items: center;
+  }
+  #genviewerstage img, #genviewerstage video {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    aspect-ratio: auto;
+    object-fit: contain;
+    border-radius: 12px;
+    background: transparent;
+  }
+  .new-session {
+    margin-left: auto;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(126, 240, 255, 0.45);
+    background: rgba(126, 240, 255, 0.1);
+    color: #e7fbff;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    font-size: 12px;
+  }
+  .new-session[data-arm="on"] {
+    border-color: rgba(232, 200, 114, 0.85);
+    background: rgba(232, 200, 114, 0.12);
+    color: var(--gold);
+  }
+  html[data-mac="1"]:not([data-phone="1"]) #newsessionmenu {
+    display: flex;
+    width: 100%;
+    height: 32px;
+    margin: 10px 0 0;
+    justify-content: flex-start;
+    border: 1px solid rgba(126, 240, 255, 0.45);
+    background: rgba(126, 240, 255, 0.1);
+    color: #e7fbff;
+  }
+  html[data-mac="1"]:not([data-phone="1"]) #newsessionmenu[data-arm="on"] {
+    border-color: rgba(232, 200, 114, 0.85);
+    background: rgba(232, 200, 114, 0.12);
+    color: var(--gold);
+  }
+  html[data-phone="1"] #newsessionmenu,
+  html[data-hu="1"] #newsessionmenu { display: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pulse { 50% { transform: scale(1.06); } }
   @keyframes speak {
@@ -615,14 +739,16 @@
   }
   html[data-phone="1"] body[data-kb="on"] .tabbar,
   html[data-phone="1"] body[data-kb="on"] .topbar { transform: translateY(120%); }
-  html[data-phone="1"] #chat .panel-head {
+  html[data-phone="1"] #chat .panel-head,
+  html[data-phone="1"] #gens .panel-head {
     position: relative;
     display: flex;
     align-items: center;
     height: 44px;
     min-height: 44px;
   }
-  html[data-phone="1"] #chat .panel-label {
+  html[data-phone="1"] #chat .panel-label,
+  html[data-phone="1"] #gens .panel-label {
     position: absolute;
     left: 0;
     right: 0;
@@ -634,7 +760,8 @@
     color: #f2f2f7;
     pointer-events: none;
   }
-  html[data-phone="1"] #hidechat {
+  html[data-phone="1"] #hidechat,
+  html[data-phone="1"] #hidegens {
     position: relative;
     z-index: 1;
     margin-left: 0;
@@ -715,7 +842,8 @@
   }
   html[data-phone="1"] .tabbar button svg { width: 24px; height: 24px; }
   html[data-phone="1"] .tabbar button[aria-current="page"] { color: #7ef0ff; }
-  html[data-phone="1"] #tabchat[data-fresh="on"] { color: var(--gold); }
+  html[data-phone="1"] #tabchat[data-fresh="on"],
+  html[data-phone="1"] #tabgens[data-fresh="on"] { color: var(--gold); }
   html[data-phone="1"] .setup {
     align-items: end;
     padding: 0;
@@ -844,9 +972,14 @@
     background: rgba(255, 255, 255, 0.14);
     color: #fff;
   }
-  html[data-mac="1"]:not([data-phone="1"]) #tabchat[data-fresh="on"] { color: var(--gold); }
+  html[data-mac="1"]:not([data-phone="1"]) #tabchat[data-fresh="on"],
+  html[data-mac="1"]:not([data-phone="1"]) #tabgens[data-fresh="on"] { color: var(--gold); }
+  body[data-gens="on"] #chat { display: none !important; }
   html[data-mac="1"]:not([data-phone="1"]) .chat-tab,
-  html[data-mac="1"]:not([data-phone="1"]) #traytoggle { display: none; }
+  html[data-mac="1"]:not([data-phone="1"]) #traytoggle,
+  html[data-mac="1"] #opengens,
+  html[data-phone="1"] #opengens,
+  html[data-hu="1"] #opengens { display: none; }
   html[data-mac="1"]:not([data-phone="1"]) main {
     grid-column: 2;
     grid-row: 1;
@@ -857,6 +990,34 @@
   html[data-mac="1"]:not([data-phone="1"]) body[data-chat="on"] main {
     grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
   }
+  html[data-mac="1"]:not([data-phone="1"]) body[data-sidebar="off"] {
+    --sidebar: 0px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[data-mac="1"]:not([data-phone="1"]) body[data-sidebar="off"] .tabbar { display: none; }
+  html[data-mac="1"]:not([data-phone="1"]) body[data-sidebar="off"] main { grid-column: 1; }
+  #hidesidebar, #sidebarshow { display: none; }
+  html[data-mac="1"]:not([data-phone="1"]) #hidesidebar {
+    display: flex;
+    margin-top: auto;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  html[data-mac="1"]:not([data-phone="1"]) #sidebarshow {
+    position: absolute;
+    z-index: 6;
+    top: 10px;
+    left: 84px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  html[data-mac="1"]:not([data-phone="1"]) body[data-sidebar="off"] #sidebarshow { display: inline-flex; }
   html[data-mac="1"]:not([data-phone="1"]) .visor { padding: 36px 32px 76px; }
   html[data-mac="1"]:not([data-phone="1"]) .hint {
     max-width: 36rem;
@@ -1085,7 +1246,7 @@
   }
 </style>
 </head>
-<body data-mode="idle" data-chat="off" data-live="off" data-tray="closed">
+<body data-mode="idle" data-chat="off" data-live="off" data-tray="closed" data-sidebar="on">
 <button id="showchat" class="chat-tab" type="button" aria-controls="chat" aria-expanded="false">Чат</button>
 <div class="topbar">
   <button id="traytoggle" type="button" aria-expanded="false" aria-controls="tray">Меню</button>
@@ -1093,6 +1254,7 @@
     <button id="stop" type="button" disabled>Завершить</button>
     <button id="cut" type="button" disabled>Перебить</button>
     <button id="enroll" type="button">Запомнить голос</button>
+    <button id="opengens" type="button">Генерации</button>
     <button id="settings" type="button">Настройки</button>
   </div>
 </div>
@@ -1105,11 +1267,18 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 19 16.5H9l-4 3v-3H5A1.5 1.5 0 0 1 3.5 15V8A1.5 1.5 0 0 1 5 6.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
     <span>Чат</span>
   </button>
+  <button type="button" id="tabgens">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><path d="M5.5 16.5 9.5 13l2.4 2 2.8-3 3.8 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span>Генерации</span>
+  </button>
   <button type="button" id="tabsettings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     <span>Настройки</span>
   </button>
+  <button type="button" id="newsessionmenu" class="new-session" data-label="Новая сессия">Новая сессия</button>
+  <button type="button" id="hidesidebar">Скрыть меню</button>
 </nav>
+<button id="sidebarshow" type="button">Показать меню</button>
 <main>
 <section class="visor">
   <h1>Holix <span id="profilename">__HOLIX_PROFILE__</span> <span id="state">тишина</span></h1>
@@ -1152,6 +1321,7 @@
 <aside class="panel" id="chat" aria-label="Диалог">
   <div class="panel-head">
     <span class="panel-label">Диалог</span>
+    <button id="newsession" class="new-session" type="button" data-label="Новая сессия">Новая сессия</button>
     <button id="hidechat" type="button">Скрыть</button>
   </div>
   <div class="log" id="log"></div>
@@ -1159,6 +1329,22 @@
     <input id="phrase" placeholder="Или напишите фразу" autocomplete="off">
     <button class="primary" type="submit">Отправить</button>
   </form>
+</aside>
+<aside class="panel" id="gens" hidden aria-label="Генерации">
+  <div class="panel-head">
+    <span class="panel-label">Генерации</span>
+    <button id="hidegens" type="button">Скрыть</button>
+  </div>
+  <div id="genviewer" hidden>
+    <div class="viewer-bar">
+      <span class="panel-label" id="genviewername"></span>
+      <button id="genviewerclose" type="button">Закрыть</button>
+    </div>
+    <div id="genviewerstage"></div>
+  </div>
+  <div class="gallery" id="gallery">
+    <p class="empty" id="gensempty">Здесь появятся изображения, видео и файлы, которые сделает агент.</p>
+  </div>
 </aside>
 <div id="enrollbox" class="setup" hidden>
   <div class="setup-card" role="dialog" aria-label="Запомнить голос">
@@ -1198,6 +1384,10 @@
     <input id="profile" autocomplete="off" spellcheck="false" value="__HOLIX_PROFILE__">
     <label for="apikey">Ключ API</label>
     <input id="apikey" type="password" autocomplete="off" placeholder="hx_…">
+    <p class="enroll-hint" id="accountrow" hidden>
+      <button type="button" id="signinapple">Войти через Apple</button>
+      <button type="button" id="signingoogle">Войти через Google</button>
+    </p>
     <p class="enroll-hint">Нет ключа? <a id="registerlink" href="__HOLIX_REGISTER__">Регистрация</a>. Укажите имя профиля и почту, Telegram или MAX. Ключ диалога придёт туда один раз. Вставьте его в это поле, укажите тот же профиль и сохраните настройки.</p>
     <div class="permit" id="permits" hidden>
       <span class="panel-label">Разрешения</span>
@@ -1215,11 +1405,20 @@
     </label>
     <label for="voice">Голос</label>
     <select id="voice" aria-label="Голос агента">
-      <option value="xenia">Ксения</option>
-      <option value="baya">Бая</option>
-      <option value="kseniya">Ксения светлая</option>
-      <option value="aidar">Айдар</option>
-      <option value="eugene">Евгений</option>
+      <optgroup label="Живые">
+        <option value="xenia">Ксения</option>
+        <option value="baya">Бая</option>
+        <option value="kseniya">Ксения светлая</option>
+        <option value="aidar">Айдар</option>
+        <option value="eugene">Евгений</option>
+      </optgroup>
+      <optgroup label="Персонажи">
+        <option value="jarvis">Джарвис</option>
+        <option value="friday">Пятница</option>
+        <option value="terminator">Терминатор</option>
+        <option value="vader">Вейдер</option>
+        <option value="robot">Бортовой робот</option>
+      </optgroup>
     </select>
     <label for="model">Модель</label>
     <select id="model" aria-label="Модель агента"></select>
@@ -1243,15 +1442,49 @@ function normalizeGateway(raw) {
   if (gateway && !/^[a-z][a-z0-9+.-]*:\/\//i.test(gateway)) gateway = "http://" + gateway;
   return gateway;
 }
+const profileNameEl = document.getElementById("profilename");
+function storedLink() {
+  try {
+    return {
+      profile: localStorage.getItem("holix_voice_profile") || "",
+      gateway: localStorage.getItem("holix_voice_gateway") || ""
+    };
+  } catch (err) {
+    return {profile: "", gateway: ""};
+  }
+}
+function restoreLink() {
+  if (document.documentElement.dataset.app === "native") return;
+  const params = new URLSearchParams(location.search);
+  const queryProfile = (params.get("profile") || "").trim();
+  const saved = storedLink();
+  const profile = queryProfile || saved.profile.trim();
+  if (profile) profileEl.value = profile;
+  if (!queryProfile && saved.gateway.trim()) gatewayEl.value = saved.gateway.trim();
+}
+function paintProfile() {
+  const name = profileEl.value.trim();
+  if (profileNameEl && name && name.indexOf("__") !== 0) profileNameEl.textContent = name;
+}
+function rememberLink(link) {
+  paintProfile();
+  if (document.documentElement.dataset.app === "native") return;
+  try {
+    localStorage.setItem("holix_voice_profile", link.profile);
+    localStorage.setItem("holix_voice_gateway", link.gateway);
+  } catch (err) { /* private mode keeps the heading for this visit */ }
+}
 function connection() {
-  const gateway = normalizeGateway(gatewayEl.value);
-  const profile = profileEl.value.trim();
+  const gateway = normalizeGateway(gatewayEl.value) || normalizeGateway("__HOLIX_GATEWAY__");
+  const profile = profileEl.value.trim() || "__HOLIX_PROFILE__";
   return {
-    gateway: gateway || normalizeGateway("__HOLIX_GATEWAY__"),
-    profile: profile || "__HOLIX_PROFILE__",
+    gateway: gateway,
+    profile: profile,
     key: keyEl.value.trim()
   };
 }
+restoreLink();
+paintProfile();
 const labels = {listening: "слушает", hearing: "слышу", thinking: "думает", speaking: "говорит"};
 const levelEl = document.getElementById("level");
 const phraseEl = document.getElementById("phrase");
@@ -1379,9 +1612,118 @@ function agentLine(text, final) {
   }
   if (final) closeAgent();
 }
+const galleryEl = document.getElementById("gallery");
+const gensEmpty = document.getElementById("gensempty");
+const seenMedia = new Set();
+function clearGenerations() {
+  seenMedia.clear();
+  for (const card of galleryEl.querySelectorAll(".card")) {
+    const media = card.querySelector("img,video,a");
+    if (media && String(media.src || "").startsWith("blob:")) URL.revokeObjectURL(media.src);
+    card.remove();
+  }
+  gensEmpty.hidden = false;
+}
+function noteGens() {
+  if (restoring || document.body.dataset.gens === "on") return;
+  document.getElementById("tabgens").dataset.fresh = "on";
+  paintTabs();
+}
+function addGeneration(name, kind) {
+  const card = document.createElement("article");
+  card.className = "card";
+  const slot = document.createElement("div");
+  slot.className = "slot";
+  slot.textContent = "Загрузка";
+  const caption = document.createElement("p");
+  caption.className = "name";
+  caption.textContent = name || (kind === "video" ? "Видео" : kind === "file" ? "Файл" : "Изображение");
+  card.append(slot, caption);
+  galleryEl.prepend(card);
+  gensEmpty.hidden = true;
+  noteGens();
+  return slot;
+}
+function closeGeneration() {
+  const viewer = document.getElementById("genviewer");
+  const stage = document.getElementById("genviewerstage");
+  for (const video of stage.querySelectorAll("video")) video.pause();
+  stage.replaceChildren();
+  viewer.hidden = true;
+}
+function openGeneration(url, type, name) {
+  applyGens(true);
+  setupEl.hidden = true;
+  const stage = document.getElementById("genviewerstage");
+  stage.replaceChildren();
+  let node;
+  if (String(type).startsWith("video/")) {
+    node = document.createElement("video");
+    node.controls = true;
+    node.autoplay = true;
+    node.playsInline = true;
+    node.src = url;
+  } else if (String(type).startsWith("image/")) {
+    node = document.createElement("img");
+    node.alt = name || "изображение";
+    node.src = url;
+  } else {
+    node = document.createElement("a");
+    node.className = "file";
+    node.href = url;
+    node.download = name || "файл";
+    node.textContent = name || "Файл";
+  }
+  stage.appendChild(node);
+  document.getElementById("genviewername").textContent = name || "";
+  document.getElementById("genviewer").hidden = false;
+}
+function mediaNode(url, type, name) {
+  if (String(type).startsWith("video/")) {
+    const video = document.createElement("video");
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.src = url;
+    return video;
+  }
+  if (String(type).startsWith("image/")) {
+    const image = document.createElement("img");
+    image.alt = name || "изображение";
+    image.src = url;
+    return image;
+  }
+  const link = document.createElement("a");
+  link.className = "file";
+  link.href = url;
+  link.download = name || "файл";
+  link.textContent = name || "Файл";
+  return link;
+}
+function fillGeneration(slot, url, type, name) {
+  const node = mediaNode(url, type, name);
+  slot.replaceWith(node);
+  const card = node.closest(".card");
+  if (!card) return;
+  card.onclick = (ev) => {
+    if (ev.target.closest("a")) return;
+    openGeneration(url, type, name);
+  };
+}
 async function showMedia(msg) {
   const token = String(msg.text || "");
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(token)) return;
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(token) || seenMedia.has(token)) return;
+  seenMedia.add(token);
+  const name = msg.name || msg.tool_name || "";
+  const kind = msg.state === "video" ? "video" : "image";
+  const chatBox = document.createElement("div");
+  chatBox.className = "media";
+  chatBox.textContent = "Загрузка";
+  logEl.appendChild(chatBox);
+  if (!restoring) {
+    logEl.scrollTop = logEl.scrollHeight;
+    noteFresh();
+  }
+  const slot = addGeneration(name, kind);
   const headers = {};
   const key = keyEl.value.trim();
   if (key) headers["X-API-Key"] = key;
@@ -1389,27 +1731,21 @@ async function showMedia(msg) {
   try {
     response = await fetch("/media/" + token, {headers});
   } catch (err) {
+    chatBox.textContent = "Не загрузилось";
+    slot.textContent = "Не загрузилось";
     return;
   }
-  if (!response.ok) return;
-  const url = URL.createObjectURL(await response.blob());
-  const box = document.createElement("div");
-  box.className = "media";
-  if (msg.state === "video") {
-    const video = document.createElement("video");
-    video.controls = true;
-    video.playsInline = true;
-    video.src = url;
-    box.appendChild(video);
-  } else {
-    const image = document.createElement("img");
-    image.alt = msg.name || "изображение";
-    image.src = url;
-    box.appendChild(image);
+  if (!response.ok) {
+    chatBox.textContent = "Не загрузилось";
+    slot.textContent = "Не загрузилось";
+    return;
   }
-  logEl.appendChild(box);
-  logEl.scrollTop = logEl.scrollHeight;
-  noteFresh();
+  const type = response.headers.get("content-type") || (kind === "video" ? "video/mp4" : "image/png");
+  const url = URL.createObjectURL(await response.blob());
+  chatBox.textContent = "";
+  chatBox.appendChild(mediaNode(url, type, name));
+  chatBox.onclick = () => openGeneration(url, type, name);
+  fillGeneration(slot, url, type, name);
 }
 function setStatus(text) {
   statusEl.textContent = text || "";
@@ -1451,11 +1787,17 @@ function ensureVoiceGraph() {
 function unlockAudio() {
   ensureVoiceGraph();
   player.muted = false;
+  player.playsInline = true;
+  player.setAttribute("playsinline", "");
+  player.volume = 1;
   const token = {};
   player._unlock = token;
   player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
   const started = player.play();
-  if (started) started.then(() => { if (player._unlock === token) player.pause(); }).catch(() => {});
+  if (!started) return;
+  // On iPhone, pausing this element suspends later speech. Leave it unlocked.
+  if (document.documentElement.dataset.platform === "ios") return;
+  started.then(() => { if (player._unlock === token) player.pause(); }).catch(() => {});
 }
 function pcm16ToWav(pcm) {
   const bytes = new Uint8Array(pcm);
@@ -1515,10 +1857,14 @@ function cutIfSpeaking(samples, rate) {
   stopPlayback();
   if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: "barge"}));
 }
+const speechQueue = [];
+let speechBusy = false;
 function stopPlayback() {
   playHead = 0;
   clipPlaying = false;
+  speechBusy = false;
   voiceUntil = 0;
+  while (speechQueue.length) URL.revokeObjectURL(speechQueue.pop());
   while (playSources.length) {
     const source = playSources.pop();
     source.onended = null;
@@ -1526,28 +1872,130 @@ function stopPlayback() {
   }
   player.onended = null;
   player.pause();
+  if (document.documentElement.dataset.platform === "ios" && holixNative()) {
+    postHolix({action: "silence"});
+  }
   playedSamples = 0;
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
+function pumpSpeech() {
+  if (speechBusy || !speechQueue.length) {
+    if (!speechQueue.length) clipPlaying = false;
+    return;
+  }
+  speechBusy = true;
+  clipPlaying = true;
+  player.volume = 1;
+  const url = speechQueue.shift();
+  player.onended = () => {
+    URL.revokeObjectURL(url);
+    speechBusy = false;
+    pumpSpeech();
+  };
+  player.src = url;
+  const started = player.play();
+  if (started && started.catch) {
+    started.catch(() => {
+      speechBusy = false;
+      clipPlaying = false;
+      playedSamples = 0;
+    });
+  }
+}
+function bytesToBase64(bytes) {
+  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const triple = (a << 16) | (b << 8) | c;
+    out += table[(triple >> 18) & 63];
+    out += table[(triple >> 12) & 63];
+    out += i + 1 < bytes.length ? table[(triple >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? table[triple & 63] : "=";
+  }
+  return out;
+}
+const CAST = {
+  jarvis: {speaker: "aidar", rate: 0.98, mode: "high", freq: 260, delay: 0.062, wet: 0.22, drive: 1.2},
+  friday: {speaker: "kseniya", rate: 1.06, mode: "high", freq: 420, delay: 0.042, wet: 0.16, drive: 1.08},
+  terminator: {speaker: "eugene", rate: 0.78, mode: "low", freq: 1300, delay: 0.02, wet: 0.08, drive: 2.5},
+  vader: {speaker: "aidar", rate: 0.72, mode: "low", freq: 780, delay: 0.092, wet: 0.46, drive: 1.45},
+  robot: {speaker: "eugene", rate: 0.9, mode: "band", freq: 1400, delay: 0.012, wet: 0.62, drive: 3.6}
+};
+function castOf(value) {
+  return CAST[value] || null;
+}
+function voiceSpeaker() {
+  const cast = castOf(voiceEl.value);
+  return cast ? cast.speaker : voiceEl.value;
+}
+function rememberCast() {
+  try { localStorage.setItem("holix_voice_cast", voiceEl.value); } catch (err) {}
+}
+function restoreCast(serverVoice) {
+  let picked = "";
+  try { picked = localStorage.getItem("holix_voice_cast") || ""; } catch (err) { return; }
+  const cast = castOf(picked);
+  if (!cast || (serverVoice && cast.speaker !== serverVoice)) return;
+  if (voiceEl.querySelector('option[value="' + picked + '"]')) voiceEl.value = picked;
+}
+function colorPcm(buf) {
+  const cast = castOf(voiceEl.value);
+  if (!cast || !buf || buf.byteLength < 4) return buf;
+  const view = new Int16Array(buf.slice(0));
+  const rate = cast.rate;
+  const length = Math.max(1, Math.floor(view.length / rate));
+  const out = new Int16Array(length);
+  const delayN = Math.max(1, Math.floor(24000 * cast.delay));
+  const memory = new Float32Array(delayN);
+  let cursor = 0;
+  let low = 0;
+  let lower = 0;
+  const blend = 1 - Math.exp(-2 * Math.PI * cast.freq / 24000);
+  const norm = Math.tanh(cast.drive);
+  for (let i = 0; i < length; i++) {
+    const pos = i * rate;
+    const left = Math.min(view.length - 1, Math.floor(pos));
+    const right = Math.min(view.length - 1, left + 1);
+    const frac = pos - left;
+    let sample = (view[left] * (1 - frac) + view[right] * frac) / 32768;
+    low += blend * (sample - low);
+    lower += (blend * 0.35) * (sample - lower);
+    if (cast.mode === "low") sample = low;
+    else if (cast.mode === "high") sample = sample - low;
+    else if (cast.mode === "band") sample = low - lower;
+    sample = Math.tanh(cast.drive * sample) / norm;
+    const echo = memory[cursor];
+    memory[cursor] = sample;
+    cursor = (cursor + 1) % delayN;
+    sample = Math.max(-1, Math.min(1, sample + echo * cast.wet));
+    out[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+  return out.buffer;
+}
 function enqueuePcm(buf) {
   if (!buf || buf.byteLength < 2) return;
-  ensureVoiceGraph();
+  buf = colorPcm(buf);
   const bytes = buf.byteLength - (buf.byteLength % 2);
+  // iPhone plays a media element. Web Audio stays silent there after the tap.
+  if (document.documentElement.dataset.platform === "ios" && holixNative()) {
+    const wav = pcm16ToWav(new Uint8Array(buf, 0, bytes));
+    postHolix({action: "speak", wav: bytesToBase64(wav)});
+    playedSamples += bytes / 2;
+    voicedCut = false;
+    clipPlaying = true;
+    voiceUntil = performance.now() + (bytes / 2 / VOICE_RATE) * 1000 + 400;
+    return;
+  }
+  ensureVoiceGraph();
   const pcm = new Int16Array(buf, 0, bytes / 2);
   const buffer = audioCtx.createBuffer(1, pcm.length, VOICE_RATE);
   const channel = buffer.getChannelData(0);
-  const fade = Math.min(Math.floor(VOICE_RATE * 0.004), Math.floor(pcm.length / 8));
-  for (let i = 0; i < pcm.length; i++) {
-    let sample = pcm[i] / 32768;
-    if (i < fade) sample *= i / fade;
-    else if (i >= pcm.length - fade) sample *= (pcm.length - 1 - i) / fade;
-    channel[i] = sample;
-  }
+  for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
   const now = audioCtx.currentTime;
-  const fadeSec = fade / VOICE_RATE;
-  // Continue a phrase that is still sounding. A fresh phrase starts slightly
-  // ahead, so the output device does not swallow its first syllable.
-  const startAt = playHead > now + 0.03 ? Math.max(now + 0.01, playHead - fadeSec) : now + 0.06;
+  const startAt = playHead > now + 0.03 ? playHead : now + 0.05;
   playHead = startAt + buffer.duration;
   const source = audioCtx.createBufferSource();
   source.buffer = buffer;
@@ -1562,7 +2010,8 @@ function enqueuePcm(buf) {
     if (index >= 0) playSources.splice(index, 1);
     if (!playSources.length) clipPlaying = false;
   };
-  source.start(startAt);
+  try { source.start(startAt); } catch (err) { clipPlaying = false; }
+  if (audioCtx.state !== "running") audioCtx.resume();
 }
 function speakBrowser(text) {
   if (playedSamples > 0 || !text || !window.speechSynthesis) return;
@@ -1596,33 +2045,92 @@ function voiceEnergy() {
   }
   return Math.min(1, Math.sqrt(sum / samples.length) * 4.2);
 }
-let coreSpeaking = null;
-let coreVoiceSent = -1;
-let corePulseSent = -1;
-let coreVoiceAt = 0;
+let lastCore = "";
+let coreScale = 0.9;
+let coreBright = 1;
+function cssScale(transform) {
+  const raw = String(transform || "");
+  const cube = /matrix3d\(([^)]+)\)/.exec(raw);
+  const flat = cube ? null : /matrix\(([^)]+)\)/.exec(raw);
+  const hit = cube || flat;
+  if (!hit) return 0;
+  const p = hit[1].split(",");
+  const sx = Math.hypot(Number(p[0]), Number(p[1]));
+  return sx > 0.4 && sx < 1.8 ? sx : 0;
+}
 function tellCore() {
-  if (document.documentElement.dataset.platform !== "mac" || !holixNative()) return;
+  const voicePlatform = document.documentElement.dataset.platform;
+  if ((voicePlatform !== "mac" && voicePlatform !== "windows") || !holixNative()) return;
+  const node = document.querySelector(".core");
+  if (node) {
+    const style = getComputedStyle(node);
+    const sx = cssScale(style.transform);
+    if (sx) coreScale = sx;
+    const glow = /brightness\(([0-9.]+)\)/.exec(style.filter || "");
+    if (glow) {
+      const value = Number(glow[1]);
+      if (value > 0.4 && value < 2.5) coreBright = value;
+    }
+  }
   const speaking = document.body.dataset.mode === "speaking" || document.body.dataset.voice === "on";
-  const voice = Math.round((speaking ? voiceLevel : 0) * 100);
-  const pulse = Math.round((speaking ? voicePulse : 0) * 100);
-  const now = performance.now();
-  if (speaking !== coreSpeaking) {
-    coreSpeaking = speaking;
-  } else if (voice === coreVoiceSent && pulse === corePulseSent) {
-    return;
-  } else if (now - coreVoiceAt < 70) {
+  const packed = (speaking ? "1" : "0") + ":" + coreScale.toFixed(3) + ":" + coreBright.toFixed(3);
+  if (packed === lastCore) return;
+  lastCore = packed;
+  postHolix({action: "voice", speaking: speaking, scale: coreScale, bright: coreBright});
+}
+function holixCoreToggle() {
+  if (document.body.dataset.live === "on") {
+    hangup = true;
+    stopCall();
     return;
   }
-  coreVoiceSent = voice;
-  corePulseSent = pulse;
-  coreVoiceAt = now;
-  postHolix({action: "voice", speaking: speaking, voice: voice, pulse: pulse});
+  unlockAudio();
+  start().catch((err) => { if (!failText) setStatus(err && err.message ? err.message : String(err)); });
 }
+window.holixCoreToggle = holixCoreToggle;
+window.setStatus = setStatus;
+window.holixAccount = function (data) {
+  if (!data) return;
+  if (data.profile) profileEl.value = data.profile;
+  if (data.api_key) {
+    keyEl.value = data.api_key;
+    sessionStorage.setItem("holix_voice_key", data.api_key);
+  }
+  paintProfile();
+  pushLink();
+  setupEl.hidden = true;
+  setStatus("Ключ записан");
+};
+if (holixNative()) {
+  const row = document.getElementById("accountrow");
+  if (row) row.hidden = false;
+}
+document.getElementById("signinapple")?.addEventListener("click", () => {
+  postHolix({action: "auth", provider: "apple", profile: profileEl.value.trim()});
+});
+document.getElementById("signingoogle")?.addEventListener("click", () => {
+  postHolix({action: "auth", provider: "google", profile: profileEl.value.trim()});
+});
+function base64ToBytes(text) {
+  const binary = atob(text);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+window.holixPushMic = function (payload) {
+  micAliveAt = performance.now();
+  if (enrolling || !ws || ws.readyState !== 1) return;
+  if (document.body.dataset.mode === "speaking" || clipPlaying || performance.now() < voiceUntil) return;
+  const bytes = base64ToBytes(payload);
+  if (bytes.length < 2) return;
+  ws.send(bytes.buffer);
+};
 function paintVoice() {
   const synth = !!(window.speechSynthesis && speechSynthesis.speaking && playedSamples === 0);
-  const audible = clipPlaying || performance.now() < voiceUntil || synth;
-  if (audible && (analyser || synth)) {
-    const energy = synth ? 0.42 + 0.18 * Math.sin(performance.now() / 190) : voiceEnergy();
+  const element = clipPlaying || speechBusy || !player.paused;
+  const audible = element || performance.now() < voiceUntil || synth;
+  if (audible && (analyser || synth || element)) {
+    const energy = (synth || element) ? 0.42 + 0.18 * Math.sin(performance.now() / 190) : voiceEnergy();
     voiceLevel += (energy - voiceLevel) * (energy > voiceLevel ? 0.5 : 0.14);
     if (energy > voiceLevel + 0.05) voicePulse = 1;
     voicePulse *= 0.9;
@@ -1665,8 +2173,10 @@ function resetCallButtons() {
   stopBtn.disabled = true;
   cutBtn.disabled = true;
 }
+let voiceStartTries = 0;
 async function connect(liveCall) {
   const linkNow = connection();
+  rememberLink(linkNow);
   const keyNow = linkNow.key;
   const socketNow = linkNow.gateway + "\n" + linkNow.profile + "\n" + keyNow;
   if (ws && (ws.readyState === 0 || ws.readyState === 1) && socketKey === socketNow) {
@@ -1708,6 +2218,7 @@ async function connect(liveCall) {
         closeAgent();
         clearTools();
         logEl.replaceChildren();
+        clearGenerations();
         delete document.body.dataset.exec;
         delete document.body.dataset.tool;
       } else {
@@ -1749,7 +2260,19 @@ async function connect(liveCall) {
     if (msg.type === "tool") { showTool(msg); }
     if (msg.type === "device") handleDeviceRequest(msg);
     if (msg.type === "error") {
-      failText = msg.text || "Ошибка соединения";
+      const text = msg.text || "Ошибка соединения";
+      if (/Voice session failed to start/i.test(text) && voiceStartTries < 2) {
+        voiceStartTries += 1;
+        failText = "";
+        holdStatus = false;
+        setStatus("Подключаю голос…");
+        setTimeout(() => { if (!hangup) watch(); }, 800);
+        return;
+      }
+      voiceStartTries = 0;
+      failText = /Voice session failed to start/i.test(text)
+        ? "Не удалось открыть голосовой сеанс. Проверьте, что шлюз запущен."
+        : text;
       holdStatus = true;
       showState("error");
       setStatus(failText);
@@ -1789,11 +2312,16 @@ async function connect(liveCall) {
 const deviceWaits = {};
 function holixNative() {
   return !!(window.HolixAndroid && window.HolixAndroid.postMessage)
+    || !!(window.HolixWindows && window.HolixWindows.postMessage)
     || !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.holix);
 }
 function postHolix(message) {
   if (window.HolixAndroid && window.HolixAndroid.postMessage) {
     window.HolixAndroid.postMessage(JSON.stringify(message));
+    return;
+  }
+  if (window.HolixWindows && window.HolixWindows.postMessage) {
+    window.HolixWindows.postMessage(message);
     return;
   }
   window.webkit.messageHandlers.holix.postMessage(message);
@@ -1818,15 +2346,14 @@ window.holixDeviceResult = (id, result) => {
 };
 function showLocalImage(url) {
   if (!url) return;
-  const box = document.createElement("div");
-  box.className = "media";
-  const image = document.createElement("img");
-  image.alt = "снимок";
-  image.src = url;
-  box.appendChild(image);
-  logEl.appendChild(box);
+  const chatBox = document.createElement("div");
+  chatBox.className = "media";
+  chatBox.appendChild(mediaNode(url, "image/jpeg", "Снимок"));
+  chatBox.onclick = () => openGeneration(url, "image/jpeg", "Снимок");
+  logEl.appendChild(chatBox);
   logEl.scrollTop = logEl.scrollHeight;
-  noteFresh();
+  const slot = addGeneration("Снимок", "image");
+  fillGeneration(slot, url, "image/jpeg", "Снимок");
 }
 function askDevice(title, label, placeholder) {
   const box = document.getElementById("devicebox");
@@ -1911,11 +2438,13 @@ async function start() {
   hangup = false;
   unlockAudio();
   await connect(true);
+  if (phoneMic() && holixNative()) {
+    postHolix({action: "mic", on: true});
+    return;
+  }
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1}
-    });
+    stream = await openMicrophone();
   } catch (err) {
     failText = "Нет доступа к микрофону. Разрешите его для этой страницы.";
     resetCallButtons();
@@ -1927,10 +2456,56 @@ async function start() {
     stream.getTracks().forEach((track) => track.stop());
     return;
   }
+  attachMic(stream);
+}
+let micAliveAt = 0;
+let micRestarting = false;
+let micKeeper = null;
+async function openMicrophone() {
+  const detailed = {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}};
+  try {
+    return await navigator.mediaDevices.getUserMedia(detailed);
+  } catch (err) {
+    return navigator.mediaDevices.getUserMedia({audio: true});
+  }
+}
+function phoneMic() {
+  return document.documentElement.dataset.platform === "ios";
+}
+function keepPhoneMic() {
+  if (!phoneMic() || micKeeper || !audioCtx) return;
+  const tone = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.00001;
+  tone.frequency.value = 1;
+  tone.connect(gain);
+  gain.connect(audioCtx.destination);
+  tone.start();
+  micKeeper = tone;
+  audioCtx.onstatechange = () => {
+    if (document.body.dataset.live === "on" && audioCtx && audioCtx.state !== "running") {
+      audioCtx.resume();
+    }
+  };
+  setInterval(() => {
+    if (!phoneMic() || document.body.dataset.live !== "on" || enrolling || !micAliveAt) return;
+    if (performance.now() - micAliveAt < 1500) return;
+    micAliveAt = performance.now();
+    restartMic();
+  }, 700);
+}
+function attachMic(stream) {
+  if (processor) {
+    processor.onaudioprocess = null;
+    processor.disconnect();
+  }
   const source = audioCtx.createMediaStreamSource(stream);
   processor = audioCtx.createScriptProcessor(4096, 1, 1);
   processor.onaudioprocess = (ev) => {
+    micAliveAt = performance.now();
     if (enrolling || !ws || ws.readyState !== 1) return;
+    // Do not send the agent's own voice back from the loudspeaker.
+    if (document.body.dataset.mode === "speaking" || clipPlaying || performance.now() < voiceUntil) return;
     const input = ev.inputBuffer.getChannelData(0);
     cutIfSpeaking(input, audioCtx.sampleRate);
     const pcm = downsample(input, audioCtx.sampleRate);
@@ -1942,6 +2517,31 @@ async function start() {
   processor.connect(mute);
   mute.connect(audioCtx.destination);
   mic = stream;
+  micAliveAt = performance.now();
+  keepPhoneMic();
+  stream.getAudioTracks().forEach((track) => {
+    track.onended = () => restartMic();
+  });
+}
+function restartMic() {
+  if (!phoneMic() || micRestarting || document.body.dataset.live !== "on" || enrolling) return;
+  if (holixNative()) {
+    postHolix({action: "mic", on: true});
+    micAliveAt = performance.now();
+    return;
+  }
+  micRestarting = true;
+  const previous = mic;
+  if (previous) previous.getTracks().forEach((track) => track.stop());
+  mic = null;
+  openMicrophone().then((stream) => {
+    if (!ws || ws.readyState !== 1 || document.body.dataset.live !== "on") {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    attachMic(stream);
+    if (audioCtx && audioCtx.state !== "running") audioCtx.resume();
+  }).catch(() => {}).finally(() => { micRestarting = false; });
 }
 function showTool(msg) {
   toolQueue.push(msg);
@@ -1981,6 +2581,7 @@ function stopCall() {
   hangup = true;
   clearTools();
   stopPlayback();
+  if (phoneMic() && holixNative()) postHolix({action: "mic", on: false});
   if (processor) { processor.disconnect(); processor = null; }
   if (mic) { mic.getTracks().forEach((t) => t.stop()); mic = null; }
   const sock = ws;
@@ -2044,11 +2645,13 @@ function setTray(open) {
 }
 function paintTabs() {
   if (document.documentElement.dataset.phone !== "1" && !macWindow() && !carWindow()) return;
-  const chat = document.body.dataset.chat === "on";
+  const gens = document.body.dataset.gens === "on";
+  const chat = chatVisible && !gens;
   const settingsOpen = !setupEl.hidden;
-  document.getElementById("tabcore").setAttribute("aria-current", !chat && !settingsOpen ? "page" : "false");
+  document.getElementById("tabcore").setAttribute("aria-current", !chat && !gens && !settingsOpen ? "page" : "false");
   const chatTab = document.getElementById("tabchat");
   chatTab.setAttribute("aria-current", chat && !settingsOpen ? "page" : "false");
+  document.getElementById("tabgens").setAttribute("aria-current", gens && !settingsOpen ? "page" : "false");
   document.getElementById("tabsettings").setAttribute("aria-current", settingsOpen ? "page" : "false");
   if (showChatBtn.dataset.fresh === "on") chatTab.dataset.fresh = "on";
   else delete chatTab.dataset.fresh;
@@ -2065,15 +2668,40 @@ function noteFresh() {
   showChatBtn.setAttribute("aria-label", "Чат, новые сообщения");
   paintTabs();
 }
+function panelsOpen() {
+  const gens = document.body.dataset.gens === "on";
+  document.body.dataset.chat = (chatVisible || gens) ? "on" : "off";
+  document.getElementById("chat").hidden = !chatVisible;
+  document.getElementById("gens").hidden = !gens;
+}
+function keepLive() {
+  if (document.body.dataset.live !== "on" || enrolling) return;
+  if (audioCtx && audioCtx.state !== "running") audioCtx.resume();
+  const track = mic && mic.getAudioTracks()[0];
+  if (!track || track.readyState !== "live") restartMic();
+}
 function applyChat(visible) {
   chatVisible = !!visible;
-  document.body.dataset.chat = chatVisible ? "on" : "off";
+  if (visible) document.body.dataset.gens = "off";
+  panelsOpen();
   showChatBtn.setAttribute("aria-expanded", chatVisible ? "true" : "false");
   if (chatVisible) {
     delete showChatBtn.dataset.fresh;
     showChatBtn.removeAttribute("aria-label");
   }
   paintTabs();
+  keepLive();
+}
+function applyGens(visible) {
+  document.body.dataset.gens = visible ? "on" : "off";
+  if (visible) {
+    chatVisible = false;
+    delete document.getElementById("tabgens").dataset.fresh;
+    showChatBtn.setAttribute("aria-expanded", "false");
+  }
+  panelsOpen();
+  paintTabs();
+  keepLive();
 }
 async function loadSettings() {
   try {
@@ -2083,6 +2711,7 @@ async function loadSettings() {
     if (data.voice && voiceEl.querySelector('option[value="' + data.voice + '"]')) {
       voiceEl.value = data.voice;
     }
+    restoreCast(data.voice || "");
     fillModels(data);
     applyChat(data.show_chat === true);
     if (data.api_key && !keyEl.value.trim()) {
@@ -2114,7 +2743,8 @@ function fillModels(data) {
   }
 }
 async function saveSettings(options) {
-  const body = {voice: voiceEl.value, show_chat: chatVisible};
+  rememberCast();
+  const body = {voice: voiceSpeaker(), show_chat: chatVisible};
   if (options && options.model && modelEl.value) body.model = modelEl.value;
   const key = keyEl.value.trim();
   if (key) body.api_key = key;
@@ -2140,12 +2770,13 @@ async function saveSettings(options) {
     if (data.voice && voiceEl.querySelector('option[value="' + data.voice + '"]')) {
       voiceEl.value = data.voice;
     }
+    restoreCast(data.voice || "");
     fillModels(data);
   } catch (err) {
     setStatus("Настройки не сохранились в профиль");
   }
 }
-voiceEl.onchange = () => { saveSettings(); };
+voiceEl.onchange = () => { rememberCast(); saveSettings(); };
 const coreVisible = document.getElementById("corevisible");
 window.holixCoreVisible = (on) => { if (coreVisible) coreVisible.checked = !!on; };
 if (coreVisible) {
@@ -2353,15 +2984,18 @@ async function commitConnection() {
   await saveSettings();
   pushLink();
 }
-document.getElementById("settings").onclick = () => { setupEl.hidden = false; paintTabs(); };
+document.getElementById("settings").onclick = () => { setupEl.hidden = false; paintTabs(); keepLive(); };
 trayBtn.onclick = () => setTray(document.body.dataset.tray !== "open");
 setTray(false);
 document.getElementById("closesetup").onclick = () => {
   setupEl.hidden = true;
   paintTabs();
   commitConnection();
+  keepLive();
 };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepLive(); });
 document.getElementById("tabcore").onclick = () => {
+  document.body.dataset.gens = "off";
   applyChat(false);
   saveSettings({keep: true});
   setupEl.hidden = true;
@@ -2371,6 +3005,51 @@ document.getElementById("tabchat").onclick = () => {
   setupEl.hidden = true;
   showChatBtn.click();
 };
+document.getElementById("tabgens").onclick = () => {
+  setupEl.hidden = true;
+  applyGens(true);
+};
+document.getElementById("opengens").onclick = () => { document.getElementById("tabgens").click(); };
+document.getElementById("hidegens").onclick = () => { document.getElementById("tabcore").click(); };
+document.getElementById("genviewerclose").onclick = () => closeGeneration();
+let newArmed = 0;
+function askNewSession() {
+  const now = Date.now();
+  const buttons = document.querySelectorAll(".new-session");
+  if (now - newArmed > 2800) {
+    newArmed = now;
+    for (const button of buttons) {
+      button.dataset.arm = "on";
+      button.textContent = "Очистить диалог?";
+    }
+    setTimeout(() => {
+      if (Date.now() - newArmed < 2600) return;
+      for (const button of buttons) {
+        delete button.dataset.arm;
+        button.textContent = button.dataset.label || "Новая сессия";
+      }
+    }, 2800);
+    return;
+  }
+  newArmed = 0;
+  for (const button of buttons) {
+    delete button.dataset.arm;
+    button.textContent = button.dataset.label || "Новая сессия";
+  }
+  stopPlayback();
+  closeGeneration();
+  closeAgent();
+  said = "";
+  clearTools();
+  logEl.replaceChildren();
+  clearGenerations();
+  if (ws && ws.readyState === 1) {
+    try { ws.send(JSON.stringify({type: "new"})); } catch (err) { /* reconnect will refresh */ }
+  }
+  setStatus("Новая сессия");
+}
+document.getElementById("newsession").onclick = () => askNewSession();
+document.getElementById("newsessionmenu").onclick = () => askNewSession();
 document.getElementById("tabsettings").onclick = () => { document.getElementById("settings").click(); };
 if (window.visualViewport) {
   const liftKeyboard = () => {
@@ -2381,6 +3060,7 @@ if (window.visualViewport) {
   visualViewport.addEventListener("resize", liftKeyboard);
   visualViewport.addEventListener("scroll", liftKeyboard);
 }
+profileEl.addEventListener("input", () => { paintProfile(); });
 for (const field of [gatewayEl, profileEl, keyEl]) {
   field.addEventListener("change", () => { commitConnection(); });
 }
@@ -2388,10 +3068,20 @@ document.getElementById("hidechat").onclick = () => { applyChat(false); saveSett
 showChatBtn.onclick = () => { applyChat(true); saveSettings({keep: true}); };
 loadSettings().then(() => { loadPrint(); watch(); });
 if (!keyEl.value.trim() && document.documentElement.dataset.app !== "native") setupEl.hidden = false;
+function applySidebar(open) {
+  if (!macWindow()) return;
+  document.body.dataset.sidebar = open ? "on" : "off";
+  try { localStorage.setItem("holix_sidebar", open ? "on" : "off"); } catch (err) { /* private mode */ }
+}
+window.holixSidebarToggle = () => applySidebar(document.body.dataset.sidebar === "off");
 if (macWindow()) {
   document.getElementById("closesetup").textContent = "Готово";
+  applySidebar(localStorage.getItem("holix_sidebar") !== "off");
+  document.getElementById("hidesidebar").onclick = () => applySidebar(false);
+  document.getElementById("sidebarshow").onclick = () => applySidebar(true);
   window.addEventListener("keydown", (ev) => {
-    if (!ev.metaKey || ev.altKey || ev.shiftKey) return;
+    const command = document.documentElement.dataset.platform === "windows" ? ev.ctrlKey : ev.metaKey;
+    if (!command || ev.altKey || ev.shiftKey) return;
     if (ev.key === ",") {
       ev.preventDefault();
       document.getElementById("settings").click();
@@ -2401,6 +3091,9 @@ if (macWindow()) {
     } else if (ev.key === "2") {
       ev.preventDefault();
       document.getElementById("tabchat").click();
+    } else if (ev.key === "3") {
+      ev.preventDefault();
+      document.getElementById("tabgens").click();
     }
   });
 }

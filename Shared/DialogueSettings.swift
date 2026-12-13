@@ -46,7 +46,10 @@ final class DialogueSettings: ObservableObject {
 
     static func normalizedProfile(_ raw: String) -> String {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"#, options: .regularExpression) != nil {
+        if name.contains("..") || name.contains("/") || name.contains("\\") {
+            return "default"
+        }
+        if name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"#, options: .regularExpression) != nil {
             return name
         }
         return "default"

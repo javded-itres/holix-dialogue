@@ -30,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     lateinit var store: SettingsStore
     lateinit var proxy: GatewayProxy
     private lateinit var web: WebView
+    private lateinit var account: AccountSignIn
+    private var pageLoaded = false
     private var busy = ""
     private var shot: File? = null
 
@@ -61,12 +63,34 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         store = SettingsStore(this)
         proxy = GatewayProxy(store)
+        account = AccountSignIn(this)
         web = WebView(this)
         setContentView(web)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         prepareWeb()
         if (!store.seen) askLink() else showPage()
         micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        account.take(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        account.take(intent)
+    }
+
+    fun pageReady() = pageLoaded && ::web.isInitialized
+
+    fun pageStatus(text: String) {
+        val quoted = JSONObject.quote(text)
+        runOnUiThread { if (::web.isInitialized) web.evaluateJavascript("window.setStatus&&window.setStatus($quoted)", null) }
+    }
+
+    fun pageAccount(key: String, profile: String) {
+        val payload = JSONObject().put("api_key", key).put("profile", profile)
+        runOnUiThread {
+            if (::web.isInitialized) web.evaluateJavascript("window.holixAccount&&window.holixAccount($payload)", null)
+        }
     }
 
     override fun onResume() {
@@ -113,6 +137,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageLoaded = true
+                account.flush()
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url ?: return false
                 if (url.scheme == "http" || url.scheme == "https") {
@@ -171,6 +200,10 @@ class MainActivity : AppCompatActivity() {
         val action = body.optString("action")
         if (action == "link") {
             store.save(body.optString("gateway"), body.optString("profile"), body.optString("apiKey"), store.headUnit)
+            return
+        }
+        if (action == "auth") {
+            account.start(body.optString("provider", "apple"), body.optString("profile"))
             return
         }
         if (busy.isNotEmpty()) {
@@ -232,7 +265,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
         val notice = androidx.core.app.NotificationCompat.Builder(this, channel)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Holix")
             .setContentText(text.ifEmpty { "Сообщение" })
             .build()

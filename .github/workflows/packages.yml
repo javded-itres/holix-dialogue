@@ -155,7 +155,7 @@ jobs:
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [web, android, apple]
+    needs: [web, windows, android, apple]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -175,11 +175,13 @@ jobs:
             - `HolixDialogue-macos.zip` — приложение для Mac.
             - `HolixDialogue-ios.zip` — приложение для iPhone без подписи Apple. На свой телефон его ставит Xcode с Apple ID.
             - `HolixDialogue-android.apk` — телефон и головное устройство Android.
+            - `HolixDialogue-windows.zip` — приложение для Windows.
             - `HolixDialogue-web.zip` — страница для Linux, Windows и macOS: `python3 server.py`.
           files: |
             packages/HolixDialogue-macos.zip
             packages/HolixDialogue-ios.zip
             packages/HolixDialogue-android.apk
+            packages/HolixDialogue-windows.zip
             packages/HolixDialogue-web.zip
           draft: false
           prerelease: false

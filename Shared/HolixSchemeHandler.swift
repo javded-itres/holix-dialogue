@@ -29,15 +29,17 @@ final class HolixSchemeHandler: NSObject, WKURLSchemeHandler {
                 contentType: type,
                 apiKey: key
             )
-            self.lock.lock()
-            let dead = self.stopped.contains(ObjectIdentifier(urlSchemeTask))
-            self.lock.unlock()
-            if dead { return }
-            let headers = ["Content-Type": contentType]
+            let headers = ["Content-Type": contentType, "Access-Control-Allow-Origin": "*"]
             let response = HTTPURLResponse(url: pageURL, statusCode: status, httpVersion: nil, headerFields: headers)!
-            urlSchemeTask.didReceive(response)
-            urlSchemeTask.didReceive(data)
-            urlSchemeTask.didFinish()
+            DispatchQueue.main.async {
+                self.lock.lock()
+                let dead = self.stopped.contains(ObjectIdentifier(urlSchemeTask))
+                self.lock.unlock()
+                if dead { return }
+                urlSchemeTask.didReceive(response)
+                if !data.isEmpty { urlSchemeTask.didReceive(data) }
+                urlSchemeTask.didFinish()
+            }
         }
     }
 

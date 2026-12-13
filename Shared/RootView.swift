@@ -29,6 +29,23 @@ struct RootView: View {
     }
 }
 
+#if os(iOS)
+private struct AccountButtons: View {
+    @ObservedObject var settings: DialogueSettings
+
+    var body: some View {
+        Section("Аккаунт") {
+            Button("Войти через Apple") {
+                AccountSignIn.start(provider: "apple", gateway: settings.gateway, profile: settings.profile, settings: settings, webView: nil)
+            }
+            Button("Войти через Google") {
+                AccountSignIn.start(provider: "google", gateway: settings.gateway, profile: settings.profile, settings: settings, webView: nil)
+            }
+        }
+    }
+}
+#endif
+
 private struct LinkSheet: View {
     @ObservedObject var settings: DialogueSettings
     @Environment(\.dismiss) private var dismiss
@@ -40,6 +57,24 @@ private struct LinkSheet: View {
                 TextField("Адрес шлюза", text: $settings.gateway)
                 TextField("Профиль", text: $settings.profile)
                 SecureField("Ключ API", text: $settings.apiKey)
+                Button("Войти через Apple") {
+                    MacAccountSignIn.start(
+                        provider: "apple",
+                        gateway: settings.gateway,
+                        profile: settings.profile,
+                        settings: settings,
+                        webView: MacChrome.webView
+                    )
+                }
+                Button("Войти через Google") {
+                    MacAccountSignIn.start(
+                        provider: "google",
+                        gateway: settings.gateway,
+                        profile: settings.profile,
+                        settings: settings,
+                        webView: MacChrome.webView
+                    )
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Связь со шлюзом")
@@ -53,7 +88,7 @@ private struct LinkSheet: View {
                 }
             }
         }
-        .frame(width: 460, height: 250)
+        .frame(width: 460, height: 340)
         #else
         NavigationStack {
             Form {
@@ -68,6 +103,7 @@ private struct LinkSheet: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 SecureField("Ключ API", text: $settings.apiKey)
+                AccountButtons(settings: settings)
             }
             .navigationTitle("Связь со шлюзом")
             .navigationBarTitleDisplayMode(.inline)

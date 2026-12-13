@@ -6,6 +6,17 @@
   <string>ru</string>
   <key>CFBundleDisplayName</key>
   <string>Holix</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>ai.holix.dialogue</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>holixdialogue</string>
+      </array>
+    </dict>
+  </array>
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleExecutable</key>

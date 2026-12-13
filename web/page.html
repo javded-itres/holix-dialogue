@@ -497,6 +497,7 @@
   .media { padding: 2px 0 2px 12px; border-left: 2px solid var(--gold); }
   #chat[hidden], #gens[hidden] { display: none !important; }
   .gallery {
+    flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
     display: grid;
@@ -1383,6 +1384,10 @@
     <input id="profile" autocomplete="off" spellcheck="false" value="__HOLIX_PROFILE__">
     <label for="apikey">Ключ API</label>
     <input id="apikey" type="password" autocomplete="off" placeholder="hx_…">
+    <p class="enroll-hint" id="accountrow" hidden>
+      <button type="button" id="signinapple">Войти через Apple</button>
+      <button type="button" id="signingoogle">Войти через Google</button>
+    </p>
     <p class="enroll-hint">Нет ключа? <a id="registerlink" href="__HOLIX_REGISTER__">Регистрация</a>. Укажите имя профиля и почту, Telegram или MAX. Ключ диалога придёт туда один раз. Вставьте его в это поле, укажите тот же профиль и сохраните настройки.</p>
     <div class="permit" id="permits" hidden>
       <span class="panel-label">Разрешения</span>
@@ -1400,11 +1405,20 @@
     </label>
     <label for="voice">Голос</label>
     <select id="voice" aria-label="Голос агента">
-      <option value="xenia">Ксения</option>
-      <option value="baya">Бая</option>
-      <option value="kseniya">Ксения светлая</option>
-      <option value="aidar">Айдар</option>
-      <option value="eugene">Евгений</option>
+      <optgroup label="Живые">
+        <option value="xenia">Ксения</option>
+        <option value="baya">Бая</option>
+        <option value="kseniya">Ксения светлая</option>
+        <option value="aidar">Айдар</option>
+        <option value="eugene">Евгений</option>
+      </optgroup>
+      <optgroup label="Персонажи">
+        <option value="jarvis">Джарвис</option>
+        <option value="friday">Пятница</option>
+        <option value="terminator">Терминатор</option>
+        <option value="vader">Вейдер</option>
+        <option value="robot">Бортовой робот</option>
+      </optgroup>
     </select>
     <label for="model">Модель</label>
     <select id="model" aria-label="Модель агента"></select>
@@ -1461,11 +1475,11 @@ function rememberLink(link) {
   } catch (err) { /* private mode keeps the heading for this visit */ }
 }
 function connection() {
-  const gateway = normalizeGateway(gatewayEl.value);
-  const profile = profileEl.value.trim();
+  const gateway = normalizeGateway(gatewayEl.value) || normalizeGateway("__HOLIX_GATEWAY__");
+  const profile = profileEl.value.trim() || "__HOLIX_PROFILE__";
   return {
-    gateway: gateway || normalizeGateway("__HOLIX_GATEWAY__"),
-    profile: profile || "__HOLIX_PROFILE__",
+    gateway: gateway,
+    profile: profile,
     key: keyEl.value.trim()
   };
 }
@@ -1699,7 +1713,7 @@ async function showMedia(msg) {
   const token = String(msg.text || "");
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(token) || seenMedia.has(token)) return;
   seenMedia.add(token);
-  const name = msg.name || "";
+  const name = msg.name || msg.tool_name || "";
   const kind = msg.state === "video" ? "video" : "image";
   const chatBox = document.createElement("div");
   chatBox.className = "media";
@@ -1773,11 +1787,17 @@ function ensureVoiceGraph() {
 function unlockAudio() {
   ensureVoiceGraph();
   player.muted = false;
+  player.playsInline = true;
+  player.setAttribute("playsinline", "");
+  player.volume = 1;
   const token = {};
   player._unlock = token;
   player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
   const started = player.play();
-  if (started) started.then(() => { if (player._unlock === token) player.pause(); }).catch(() => {});
+  if (!started) return;
+  // On iPhone, pausing this element suspends later speech. Leave it unlocked.
+  if (document.documentElement.dataset.platform === "ios") return;
+  started.then(() => { if (player._unlock === token) player.pause(); }).catch(() => {});
 }
 function pcm16ToWav(pcm) {
   const bytes = new Uint8Array(pcm);
@@ -1852,6 +1872,9 @@ function stopPlayback() {
   }
   player.onended = null;
   player.pause();
+  if (document.documentElement.dataset.platform === "ios" && holixNative()) {
+    postHolix({action: "silence"});
+  }
   playedSamples = 0;
   if (window.speechSynthesis) speechSynthesis.cancel();
 }
@@ -1862,6 +1885,7 @@ function pumpSpeech() {
   }
   speechBusy = true;
   clipPlaying = true;
+  player.volume = 1;
   const url = speechQueue.shift();
   player.onended = () => {
     URL.revokeObjectURL(url);
@@ -1878,15 +1902,116 @@ function pumpSpeech() {
     });
   }
 }
+function bytesToBase64(bytes) {
+  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const triple = (a << 16) | (b << 8) | c;
+    out += table[(triple >> 18) & 63];
+    out += table[(triple >> 12) & 63];
+    out += i + 1 < bytes.length ? table[(triple >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? table[triple & 63] : "=";
+  }
+  return out;
+}
+const CAST = {
+  jarvis: {speaker: "aidar", rate: 0.98, mode: "high", freq: 260, delay: 0.062, wet: 0.22, drive: 1.2},
+  friday: {speaker: "kseniya", rate: 1.06, mode: "high", freq: 420, delay: 0.042, wet: 0.16, drive: 1.08},
+  terminator: {speaker: "eugene", rate: 0.78, mode: "low", freq: 1300, delay: 0.02, wet: 0.08, drive: 2.5},
+  vader: {speaker: "aidar", rate: 0.72, mode: "low", freq: 780, delay: 0.092, wet: 0.46, drive: 1.45},
+  robot: {speaker: "eugene", rate: 0.9, mode: "band", freq: 1400, delay: 0.012, wet: 0.62, drive: 3.6}
+};
+function castOf(value) {
+  return CAST[value] || null;
+}
+function voiceSpeaker() {
+  const cast = castOf(voiceEl.value);
+  return cast ? cast.speaker : voiceEl.value;
+}
+function rememberCast() {
+  try { localStorage.setItem("holix_voice_cast", voiceEl.value); } catch (err) {}
+}
+function restoreCast(serverVoice) {
+  let picked = "";
+  try { picked = localStorage.getItem("holix_voice_cast") || ""; } catch (err) { return; }
+  const cast = castOf(picked);
+  if (!cast || (serverVoice && cast.speaker !== serverVoice)) return;
+  if (voiceEl.querySelector('option[value="' + picked + '"]')) voiceEl.value = picked;
+}
+function colorPcm(buf) {
+  const cast = castOf(voiceEl.value);
+  if (!cast || !buf || buf.byteLength < 4) return buf;
+  const view = new Int16Array(buf.slice(0));
+  const rate = cast.rate;
+  const length = Math.max(1, Math.floor(view.length / rate));
+  const out = new Int16Array(length);
+  const delayN = Math.max(1, Math.floor(24000 * cast.delay));
+  const memory = new Float32Array(delayN);
+  let cursor = 0;
+  let low = 0;
+  let lower = 0;
+  const blend = 1 - Math.exp(-2 * Math.PI * cast.freq / 24000);
+  const norm = Math.tanh(cast.drive);
+  for (let i = 0; i < length; i++) {
+    const pos = i * rate;
+    const left = Math.min(view.length - 1, Math.floor(pos));
+    const right = Math.min(view.length - 1, left + 1);
+    const frac = pos - left;
+    let sample = (view[left] * (1 - frac) + view[right] * frac) / 32768;
+    low += blend * (sample - low);
+    lower += (blend * 0.35) * (sample - lower);
+    if (cast.mode === "low") sample = low;
+    else if (cast.mode === "high") sample = sample - low;
+    else if (cast.mode === "band") sample = low - lower;
+    sample = Math.tanh(cast.drive * sample) / norm;
+    const echo = memory[cursor];
+    memory[cursor] = sample;
+    cursor = (cursor + 1) % delayN;
+    sample = Math.max(-1, Math.min(1, sample + echo * cast.wet));
+    out[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+  }
+  return out.buffer;
+}
 function enqueuePcm(buf) {
   if (!buf || buf.byteLength < 2) return;
+  buf = colorPcm(buf);
   const bytes = buf.byteLength - (buf.byteLength % 2);
-  const wav = pcm16ToWav(new Uint8Array(buf, 0, bytes));
-  speechQueue.push(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
-  playedSamples += bytes / 2;
+  // iPhone plays a media element. Web Audio stays silent there after the tap.
+  if (document.documentElement.dataset.platform === "ios" && holixNative()) {
+    const wav = pcm16ToWav(new Uint8Array(buf, 0, bytes));
+    postHolix({action: "speak", wav: bytesToBase64(wav)});
+    playedSamples += bytes / 2;
+    voicedCut = false;
+    clipPlaying = true;
+    voiceUntil = performance.now() + (bytes / 2 / VOICE_RATE) * 1000 + 400;
+    return;
+  }
+  ensureVoiceGraph();
+  const pcm = new Int16Array(buf, 0, bytes / 2);
+  const buffer = audioCtx.createBuffer(1, pcm.length, VOICE_RATE);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
+  const now = audioCtx.currentTime;
+  const startAt = playHead > now + 0.03 ? playHead : now + 0.05;
+  playHead = startAt + buffer.duration;
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(voiceGain);
+  playSources.push(source);
+  clipPlaying = true;
+  playedSamples += pcm.length;
   voicedCut = false;
-  voiceUntil = performance.now() + (bytes / 2 / VOICE_RATE) * 1000 + 180;
-  pumpSpeech();
+  voiceUntil = performance.now() + (startAt - now + buffer.duration) * 1000 + 180;
+  source.onended = () => {
+    const index = playSources.indexOf(source);
+    if (index >= 0) playSources.splice(index, 1);
+    if (!playSources.length) clipPlaying = false;
+  };
+  try { source.start(startAt); } catch (err) { clipPlaying = false; }
+  if (audioCtx.state !== "running") audioCtx.resume();
 }
 function speakBrowser(text) {
   if (playedSamples > 0 || !text || !window.speechSynthesis) return;
@@ -1963,6 +2088,43 @@ function holixCoreToggle() {
   start().catch((err) => { if (!failText) setStatus(err && err.message ? err.message : String(err)); });
 }
 window.holixCoreToggle = holixCoreToggle;
+window.setStatus = setStatus;
+window.holixAccount = function (data) {
+  if (!data) return;
+  if (data.profile) profileEl.value = data.profile;
+  if (data.api_key) {
+    keyEl.value = data.api_key;
+    sessionStorage.setItem("holix_voice_key", data.api_key);
+  }
+  paintProfile();
+  pushLink();
+  setupEl.hidden = true;
+  setStatus("Ключ записан");
+};
+if (holixNative()) {
+  const row = document.getElementById("accountrow");
+  if (row) row.hidden = false;
+}
+document.getElementById("signinapple")?.addEventListener("click", () => {
+  postHolix({action: "auth", provider: "apple", profile: profileEl.value.trim()});
+});
+document.getElementById("signingoogle")?.addEventListener("click", () => {
+  postHolix({action: "auth", provider: "google", profile: profileEl.value.trim()});
+});
+function base64ToBytes(text) {
+  const binary = atob(text);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+window.holixPushMic = function (payload) {
+  micAliveAt = performance.now();
+  if (enrolling || !ws || ws.readyState !== 1) return;
+  if (document.body.dataset.mode === "speaking" || clipPlaying || performance.now() < voiceUntil) return;
+  const bytes = base64ToBytes(payload);
+  if (bytes.length < 2) return;
+  ws.send(bytes.buffer);
+};
 function paintVoice() {
   const synth = !!(window.speechSynthesis && speechSynthesis.speaking && playedSamples === 0);
   const element = clipPlaying || speechBusy || !player.paused;
@@ -2276,11 +2438,13 @@ async function start() {
   hangup = false;
   unlockAudio();
   await connect(true);
+  if (phoneMic() && holixNative()) {
+    postHolix({action: "mic", on: true});
+    return;
+  }
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1}
-    });
+    stream = await openMicrophone();
   } catch (err) {
     failText = "Нет доступа к микрофону. Разрешите его для этой страницы.";
     resetCallButtons();
@@ -2292,10 +2456,56 @@ async function start() {
     stream.getTracks().forEach((track) => track.stop());
     return;
   }
+  attachMic(stream);
+}
+let micAliveAt = 0;
+let micRestarting = false;
+let micKeeper = null;
+async function openMicrophone() {
+  const detailed = {audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}};
+  try {
+    return await navigator.mediaDevices.getUserMedia(detailed);
+  } catch (err) {
+    return navigator.mediaDevices.getUserMedia({audio: true});
+  }
+}
+function phoneMic() {
+  return document.documentElement.dataset.platform === "ios";
+}
+function keepPhoneMic() {
+  if (!phoneMic() || micKeeper || !audioCtx) return;
+  const tone = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.00001;
+  tone.frequency.value = 1;
+  tone.connect(gain);
+  gain.connect(audioCtx.destination);
+  tone.start();
+  micKeeper = tone;
+  audioCtx.onstatechange = () => {
+    if (document.body.dataset.live === "on" && audioCtx && audioCtx.state !== "running") {
+      audioCtx.resume();
+    }
+  };
+  setInterval(() => {
+    if (!phoneMic() || document.body.dataset.live !== "on" || enrolling || !micAliveAt) return;
+    if (performance.now() - micAliveAt < 1500) return;
+    micAliveAt = performance.now();
+    restartMic();
+  }, 700);
+}
+function attachMic(stream) {
+  if (processor) {
+    processor.onaudioprocess = null;
+    processor.disconnect();
+  }
   const source = audioCtx.createMediaStreamSource(stream);
   processor = audioCtx.createScriptProcessor(4096, 1, 1);
   processor.onaudioprocess = (ev) => {
+    micAliveAt = performance.now();
     if (enrolling || !ws || ws.readyState !== 1) return;
+    // Do not send the agent's own voice back from the loudspeaker.
+    if (document.body.dataset.mode === "speaking" || clipPlaying || performance.now() < voiceUntil) return;
     const input = ev.inputBuffer.getChannelData(0);
     cutIfSpeaking(input, audioCtx.sampleRate);
     const pcm = downsample(input, audioCtx.sampleRate);
@@ -2307,6 +2517,31 @@ async function start() {
   processor.connect(mute);
   mute.connect(audioCtx.destination);
   mic = stream;
+  micAliveAt = performance.now();
+  keepPhoneMic();
+  stream.getAudioTracks().forEach((track) => {
+    track.onended = () => restartMic();
+  });
+}
+function restartMic() {
+  if (!phoneMic() || micRestarting || document.body.dataset.live !== "on" || enrolling) return;
+  if (holixNative()) {
+    postHolix({action: "mic", on: true});
+    micAliveAt = performance.now();
+    return;
+  }
+  micRestarting = true;
+  const previous = mic;
+  if (previous) previous.getTracks().forEach((track) => track.stop());
+  mic = null;
+  openMicrophone().then((stream) => {
+    if (!ws || ws.readyState !== 1 || document.body.dataset.live !== "on") {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    attachMic(stream);
+    if (audioCtx && audioCtx.state !== "running") audioCtx.resume();
+  }).catch(() => {}).finally(() => { micRestarting = false; });
 }
 function showTool(msg) {
   toolQueue.push(msg);
@@ -2346,6 +2581,7 @@ function stopCall() {
   hangup = true;
   clearTools();
   stopPlayback();
+  if (phoneMic() && holixNative()) postHolix({action: "mic", on: false});
   if (processor) { processor.disconnect(); processor = null; }
   if (mic) { mic.getTracks().forEach((t) => t.stop()); mic = null; }
   const sock = ws;
@@ -2438,6 +2674,12 @@ function panelsOpen() {
   document.getElementById("chat").hidden = !chatVisible;
   document.getElementById("gens").hidden = !gens;
 }
+function keepLive() {
+  if (document.body.dataset.live !== "on" || enrolling) return;
+  if (audioCtx && audioCtx.state !== "running") audioCtx.resume();
+  const track = mic && mic.getAudioTracks()[0];
+  if (!track || track.readyState !== "live") restartMic();
+}
 function applyChat(visible) {
   chatVisible = !!visible;
   if (visible) document.body.dataset.gens = "off";
@@ -2448,6 +2690,7 @@ function applyChat(visible) {
     showChatBtn.removeAttribute("aria-label");
   }
   paintTabs();
+  keepLive();
 }
 function applyGens(visible) {
   document.body.dataset.gens = visible ? "on" : "off";
@@ -2458,6 +2701,7 @@ function applyGens(visible) {
   }
   panelsOpen();
   paintTabs();
+  keepLive();
 }
 async function loadSettings() {
   try {
@@ -2467,6 +2711,7 @@ async function loadSettings() {
     if (data.voice && voiceEl.querySelector('option[value="' + data.voice + '"]')) {
       voiceEl.value = data.voice;
     }
+    restoreCast(data.voice || "");
     fillModels(data);
     applyChat(data.show_chat === true);
     if (data.api_key && !keyEl.value.trim()) {
@@ -2498,7 +2743,8 @@ function fillModels(data) {
   }
 }
 async function saveSettings(options) {
-  const body = {voice: voiceEl.value, show_chat: chatVisible};
+  rememberCast();
+  const body = {voice: voiceSpeaker(), show_chat: chatVisible};
   if (options && options.model && modelEl.value) body.model = modelEl.value;
   const key = keyEl.value.trim();
   if (key) body.api_key = key;
@@ -2524,12 +2770,13 @@ async function saveSettings(options) {
     if (data.voice && voiceEl.querySelector('option[value="' + data.voice + '"]')) {
       voiceEl.value = data.voice;
     }
+    restoreCast(data.voice || "");
     fillModels(data);
   } catch (err) {
     setStatus("Настройки не сохранились в профиль");
   }
 }
-voiceEl.onchange = () => { saveSettings(); };
+voiceEl.onchange = () => { rememberCast(); saveSettings(); };
 const coreVisible = document.getElementById("corevisible");
 window.holixCoreVisible = (on) => { if (coreVisible) coreVisible.checked = !!on; };
 if (coreVisible) {
@@ -2737,14 +2984,16 @@ async function commitConnection() {
   await saveSettings();
   pushLink();
 }
-document.getElementById("settings").onclick = () => { setupEl.hidden = false; paintTabs(); };
+document.getElementById("settings").onclick = () => { setupEl.hidden = false; paintTabs(); keepLive(); };
 trayBtn.onclick = () => setTray(document.body.dataset.tray !== "open");
 setTray(false);
 document.getElementById("closesetup").onclick = () => {
   setupEl.hidden = true;
   paintTabs();
   commitConnection();
+  keepLive();
 };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepLive(); });
 document.getElementById("tabcore").onclick = () => {
   document.body.dataset.gens = "off";
   applyChat(false);

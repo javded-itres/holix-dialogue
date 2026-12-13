@@ -13,7 +13,7 @@ import AppKit
 import UniformTypeIdentifiers
 #endif
 
-final class DeviceBridge: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate, CNContactPickerDelegate {
+final class DeviceBridge: NSObject, WKScriptMessageHandler, CLLocationManagerDelegate, CNContactPickerDelegate, AVAudioPlayerDelegate {
     weak var webView: WKWebView?
     var settings: DialogueSettings?
     var scheme: HolixSchemeHandler?
@@ -27,6 +27,31 @@ final class DeviceBridge: NSObject, WKScriptMessageHandler, CLLocationManagerDel
         guard let body = message.body as? [String: Any] else { return }
         let id = body["id"] as? String ?? ""
         let action = body["action"] as? String ?? ""
+        if action == "auth" {
+            let provider = body["provider"] as? String ?? "apple"
+            let profile = body["profile"] as? String ?? ""
+            DispatchQueue.main.async { [weak self] in
+                guard let bridge = self, let settings = bridge.settings else { return }
+                #if os(iOS)
+                AccountSignIn.start(
+                    provider: provider,
+                    gateway: settings.gateway,
+                    profile: profile,
+                    settings: settings,
+                    webView: bridge.webView
+                )
+                #else
+                MacAccountSignIn.start(
+                    provider: provider,
+                    gateway: settings.gateway,
+                    profile: profile,
+                    settings: settings,
+                    webView: bridge.webView
+                )
+                #endif
+            }
+            return
+        }
         if action == "link" {
             let gateway = body["gateway"] as? String ?? ""
             let profile = body["profile"] as? String ?? ""
@@ -58,6 +83,30 @@ final class DeviceBridge: NSObject, WKScriptMessageHandler, CLLocationManagerDel
             forwardProxy(body)
             return
         }
+        #if os(iOS)
+        if action == "speak" {
+            let wav = body["wav"] as? String ?? ""
+            DispatchQueue.main.async { [weak self] in
+                guard let bridge = self else { return }
+                VoiceDuplex.shared.bind(bridge.webView)
+                VoiceDuplex.shared.speak(wav)
+            }
+            return
+        }
+        if action == "silence" {
+            DispatchQueue.main.async { VoiceDuplex.shared.stopSpeaking() }
+            return
+        }
+        if action == "mic" {
+            let on = body["on"] as? Bool ?? true
+            DispatchQueue.main.async { [weak self] in
+                guard let bridge = self else { return }
+                VoiceDuplex.shared.bind(bridge.webView)
+                if on { VoiceDuplex.shared.start() } else { VoiceDuplex.shared.stop() }
+            }
+            return
+        }
+        #endif
         if !active.isEmpty {
             finish(id: id, ok: false, text: "Подождите, устройство занято.")
             return

@@ -7,7 +7,7 @@ namespace HolixDialogue;
 public sealed class SettingsStore
 {
     private static readonly Regex Scheme = new(@"^[a-z][a-z0-9+.-]*://", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex ProfileName = new(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", RegexOptions.Compiled);
+    private static readonly Regex ProfileName = new(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", RegexOptions.Compiled);
     private readonly string _path;
 
     public string Gateway { get; set; } = "https://messengers.holix-agent.ru";
@@ -73,6 +73,7 @@ public sealed class SettingsStore
     public static string NormalizeProfile(string? raw)
     {
         var name = (raw ?? "").Trim();
+        if (name.Contains("..") || name.Contains('/') || name.Contains('\\')) return "default";
         return ProfileName.IsMatch(name) ? name : "default";
     }
 

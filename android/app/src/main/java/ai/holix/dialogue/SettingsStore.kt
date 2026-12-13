@@ -51,7 +51,8 @@ class SettingsStore(context: Context) {
 
         fun cleanProfile(raw: String): String {
             val name = raw.trim()
-            return if (name.matches(Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"))) name else "default"
+            if (name.contains("..") || name.contains("/") || name.contains("\\")) return "default"
+            return if (name.matches(Regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"))) name else "default"
         }
 
         fun looksLikeHeadUnit(configuration: Configuration): Boolean {

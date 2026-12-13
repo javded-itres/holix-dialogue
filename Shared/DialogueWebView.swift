@@ -119,6 +119,11 @@ extension DialogueWebView {
             decisionHandler: @escaping (WKPermissionDecision) -> Void
         ) {
             decisionHandler(.grant)
+            #if os(iOS)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                DialogueWebView.routeToSpeaker()
+            }
+            #endif
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -211,10 +216,173 @@ extension DialogueWebView {
 
     #if os(iOS)
     func prepareAudio() {
+        DialogueWebView.useLoudSpeaker()
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { _ in
+            DialogueWebView.routeToSpeaker()
+        }
+    }
+
+    /// Record from the microphone and play through the loud speaker, not the earpiece.
+    static func useLoudSpeaker() {
         let session = AVAudioSession.sharedInstance()
-        // voiceChat narrows the voice and mutes the start of each phrase.
-        try? session.setCategory(.playAndRecord, mode: .videoChat, options: [.defaultToSpeaker, .allowBluetooth])
+        UIDevice.current.isProximityMonitoringEnabled = false
+        try? session.setCategory(
+            .playAndRecord,
+            mode: .default,
+            options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay]
+        )
         try? session.setActive(true)
+        routeToSpeaker()
+    }
+
+    static func routeToSpeaker() {
+        let session = AVAudioSession.sharedInstance()
+        let outputs = session.currentRoute.outputs
+        let external = outputs.contains { port in
+            switch port.portType {
+            case .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .airPlay, .carAudio, .usbAudio, .HDMI, .lineOut:
+                return true
+            default:
+                return false
+            }
+        }
+        if external || outputs.contains(where: { $0.portType == .builtInSpeaker }) { return }
+        try? session.overrideOutputAudioPort(.speaker)
     }
     #endif
 }
+
+#if os(iOS)
+/// One audio session for the microphone and the loud speaker. WebKit cannot keep both.
+final class VoiceDuplex {
+    static let shared = VoiceDuplex()
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private let lock = NSLock()
+    private var running = false
+    private var tapped = false
+    private var attached = false
+    private var pending = Data()
+    private weak var webView: WKWebView?
+    private var timer: Timer?
+
+    func bind(_ webView: WKWebView?) {
+        self.webView = webView
+    }
+
+    func start() {
+        DialogueWebView.useLoudSpeaker()
+        if !attached {
+            let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            attached = true
+        }
+        if !tapped {
+            let input = engine.inputNode
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { return }
+            input.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
+                self?.capture(buffer)
+            }
+            tapped = true
+        }
+        if !running {
+            do {
+                try engine.start()
+            } catch {
+                return
+            }
+            player.play()
+            running = true
+            DialogueWebView.routeToSpeaker()
+        }
+        if timer == nil {
+            let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in self?.flush() }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if tapped {
+            engine.inputNode.removeTap(onBus: 0)
+            tapped = false
+        }
+        player.stop()
+        engine.stop()
+        running = false
+        lock.lock()
+        pending.removeAll()
+        lock.unlock()
+    }
+
+    func stopSpeaking() {
+        player.stop()
+        if running { player.play() }
+    }
+
+    func speak(_ base64: String) {
+        guard let data = Data(base64Encoded: base64), data.count > 44 else { return }
+        start()
+        guard let buffer = Self.buffer(fromWav: data) else { return }
+        player.scheduleBuffer(buffer)
+        if !player.isPlaying { player.play() }
+        DialogueWebView.routeToSpeaker()
+    }
+
+    private func capture(_ buffer: AVAudioPCMBuffer) {
+        guard let channel = buffer.floatChannelData?[0] else { return }
+        let frames = Int(buffer.frameLength)
+        let rate = buffer.format.sampleRate
+        if frames == 0 || rate <= 0 { return }
+        let ratio = rate / 24000
+        let count = Int(Double(frames) / ratio)
+        if count <= 0 { return }
+        var bytes = [UInt8](repeating: 0, count: count * 2)
+        for index in 0..<count {
+            let source = min(frames - 1, Int(Double(index) * ratio))
+            let sample = max(-1, min(1, channel[source]))
+            let value = Int16(sample < 0 ? sample * 32768 : sample * 32767)
+            bytes[index * 2] = UInt8(UInt16(bitPattern: value) & 0xff)
+            bytes[index * 2 + 1] = UInt8((UInt16(bitPattern: value) >> 8) & 0xff)
+        }
+        lock.lock()
+        pending.append(contentsOf: bytes)
+        lock.unlock()
+    }
+
+    private func flush() {
+        lock.lock()
+        let data = pending
+        pending.removeAll(keepingCapacity: true)
+        lock.unlock()
+        guard data.count >= 2, let webView else { return }
+        let script = "window.holixPushMic&&window.holixPushMic(\"\(data.base64EncodedString())\")"
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private static func buffer(fromWav data: Data) -> AVAudioPCMBuffer? {
+        let pcm = data.subdata(in: 44..<data.count)
+        let frames = pcm.count / 2
+        guard frames > 0,
+              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return nil }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        pcm.withUnsafeBytes { raw in
+            let source = raw.bindMemory(to: Int16.self)
+            let dest = buffer.floatChannelData![0]
+            for index in 0..<frames {
+                dest[index] = Float(source[index]) / 32768
+            }
+        }
+        return buffer
+    }
+}
+#endif

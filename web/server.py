@@ -20,7 +20,7 @@ _MEDIA = re.compile(r"^/media/([A-Za-z0-9_-]{8,128})$")
 def profile_name(raw: str | None) -> str:
     """One profile folder name. Anything else is refused."""
     text = (raw or "default").strip() or "default"
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", text):
+    if ".." in text or "/" in text or "\\" in text or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", text):
         raise ValueError(f"unknown profile name: {text}")
     return text
 

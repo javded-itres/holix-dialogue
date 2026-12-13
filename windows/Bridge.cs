@@ -98,7 +98,7 @@ public sealed class Bridge
             });
           };
         })(window.fetch.bind(window));
-        """.Replace("__KEY__", key);
+        """;
     }
 
     public void ShowPage()
@@ -185,6 +185,9 @@ public sealed class Bridge
                 return;
             case "proxy":
                 ForwardProxy(body);
+                return;
+            case "auth":
+                StartAuth(Text(body, "provider"), Text(body, "profile"));
                 return;
         }
         if (_busy.Length > 0)
@@ -403,5 +406,207 @@ public sealed class Bridge
     private void Run(string script)
     {
         _window.Dispatcher.Invoke(() => _web.CoreWebView2?.ExecuteScriptAsync(script));
+    }
+
+    private void StartAuth(string provider, string profile)
+    {
+        var chosen = provider == "google" ? "google" : "apple";
+        var nonce = Guid.NewGuid().ToString("N");
+        var gateway = _settings.Gateway.TrimEnd('/');
+        _ = Task.Run(async () =>
+        {
+            var client = "";
+            var apple = "";
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                var raw = await http.GetStringAsync(gateway + "/v1/auth/providers");
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("google_client_id", out var id)) client = id.GetString() ?? "";
+                if (doc.RootElement.TryGetProperty("apple_audience", out var aud)) apple = aud.GetString() ?? "";
+            }
+            catch (Exception)
+            {
+                _window.Dispatcher.Invoke(() => PageStatus("Шлюз не открыл вход"));
+                return;
+            }
+            var appleClient = apple.Split(',')[0].Trim();
+            if (appleClient.Length == 0) appleClient = "ai.holix.dialogue";
+            _window.Dispatcher.Invoke(() =>
+            {
+                if (chosen == "google" && client.Length == 0)
+                {
+                    PageStatus("Вход через Google не настроен на шлюзе");
+                    return;
+                }
+                var url = chosen == "google" ? GoogleUrl(client, nonce) : AppleUrl(appleClient, nonce);
+                OpenAuth(url, chosen, nonce, profile, gateway);
+            });
+        });
+    }
+
+    private void OpenAuth(string url, string provider, string nonce, string profile, string gateway)
+    {
+        var env = _web.CoreWebView2?.Environment;
+        if (env == null) return;
+        var dialog = new AuthWindow { Owner = _window };
+        dialog.Completed += uri =>
+        {
+            var token = ReadToken(uri);
+            if (string.IsNullOrEmpty(token))
+            {
+                PageStatus("Вход отменён");
+                return;
+            }
+            _ = Exchange(gateway, provider, token, nonce, profile);
+        };
+        dialog.Closed += (_, _) =>
+        {
+            if (!dialog.Finished) PageStatus("Вход отменён");
+        };
+        _ = dialog.Start(url, env);
+    }
+
+    private async Task Exchange(string gateway, string provider, string token, string nonce, string profile)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var payload = JsonSerializer.Serialize(new { provider, id_token = token, nonce, profile });
+            var response = await http.PostAsync(
+                gateway + "/v1/auth/session",
+                new StringContent(payload, Encoding.UTF8, "application/json"));
+            var raw = await response.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+            var key = doc.RootElement.TryGetProperty("api_key", out var api) ? api.GetString() ?? "" : "";
+            if (!response.IsSuccessStatusCode || key.Length == 0)
+            {
+                var detail = doc.RootElement.TryGetProperty("detail", out var error) ? error.GetString() : null;
+                PageStatus(string.IsNullOrEmpty(detail) ? "Не удалось создать ключ" : detail!);
+                return;
+            }
+            var name = doc.RootElement.TryGetProperty("profile", out var saved) ? saved.GetString() ?? profile : profile;
+            _window.Dispatcher.Invoke(() =>
+            {
+                _settings.Gateway = gateway;
+                _settings.Profile = name;
+                _settings.ApiKey = key;
+                _settings.Save();
+                var account = JsonSerializer.Serialize(new { api_key = key, profile = name });
+                Run("window.holixAccount&&window.holixAccount(" + account + ")");
+            });
+        }
+        catch (Exception)
+        {
+            PageStatus("Не удалось создать ключ");
+        }
+    }
+
+    private void PageStatus(string text)
+    {
+        Run("window.setStatus&&window.setStatus(" + JsonSerializer.Serialize(text) + ")");
+    }
+
+    private static string GoogleUrl(string client, string nonce)
+    {
+        return "https://accounts.google.com/o/oauth2/v2/auth"
+            + "?client_id=" + Uri.EscapeDataString(client)
+            + "&redirect_uri=" + Uri.EscapeDataString("holixdialogue:/oauth")
+            + "&response_type=id_token"
+            + "&scope=" + Uri.EscapeDataString("openid email profile")
+            + "&nonce=" + Uri.EscapeDataString(Sha256(nonce));
+    }
+
+    private static string AppleUrl(string client, string nonce)
+    {
+        return "https://appleid.apple.com/auth/authorize"
+            + "?client_id=" + Uri.EscapeDataString(client)
+            + "&redirect_uri=" + Uri.EscapeDataString("holixdialogue:/oauth")
+            + "&response_type=id_token"
+            + "&response_mode=fragment"
+            + "&scope=" + Uri.EscapeDataString("openid email")
+            + "&nonce=" + Uri.EscapeDataString(Sha256(nonce));
+    }
+
+    private static string Sha256(string text)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static string ReadToken(Uri uri)
+    {
+        var query = Pair(uri.Query, "id_token");
+        if (query.Length > 0) return query;
+        return Pair(uri.Fragment, "id_token");
+    }
+
+    private static string Pair(string raw, string name)
+    {
+        var text = raw.TrimStart('?', '#');
+        foreach (var part in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var bits = part.Split('=', 2);
+            if (bits.Length == 2 && Uri.UnescapeDataString(bits[0]) == name) return Uri.UnescapeDataString(bits[1]);
+        }
+        return "";
+    }
+
+    private static string Text(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var value)) return "";
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : value.ToString();
+    }
+
+    private static bool Bool(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var value)) return false;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String => value.GetString() is "1" or "true",
+            JsonValueKind.Number => value.GetDouble() != 0,
+            _ => false,
+        };
+    }
+
+    private static double Number(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var value)) return 0;
+        if (value.ValueKind == JsonValueKind.Number) return value.GetDouble();
+        return double.TryParse(value.ToString(), out var number) ? number : 0;
+    }
+}
+
+public sealed class AuthWindow : Window
+{
+    private readonly Microsoft.Web.WebView2.Wpf.WebView2 _view = new();
+    public bool Finished { get; private set; }
+    public event Action<Uri>? Completed;
+
+    public AuthWindow()
+    {
+        Title = "Вход Holix";
+        Width = 480;
+        Height = 720;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = System.Windows.Media.Brushes.White;
+        Content = _view;
+    }
+
+    public async Task Start(string url, CoreWebView2Environment environment)
+    {
+        Show();
+        await _view.EnsureCoreWebView2Async(environment);
+        _view.CoreWebView2.NavigationStarting += (_, args) =>
+        {
+            if (!args.Uri.StartsWith("holixdialogue:", StringComparison.OrdinalIgnoreCase)) return;
+            args.Cancel = true;
+            Finished = true;
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var callback)) Completed?.Invoke(callback);
+            Close();
+        };
+        _view.CoreWebView2.Navigate(url);
     }
 }
