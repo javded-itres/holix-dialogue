@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using Windows.Devices.Geolocation;
 
 namespace HolixDialogue;
 
@@ -215,7 +216,7 @@ public sealed class Bridge
                 Notify(Text(body, "text"), id);
                 break;
             case "location":
-                Locate(id);
+                _ = LocateAsync(id);
                 break;
             case "share":
                 Share(Text(body, "text"), id);
@@ -358,19 +359,20 @@ public sealed class Bridge
         Finish(id, true, "Уведомление показано.");
     }
 
-    private void Locate(string id)
+    private async Task LocateAsync(string id)
     {
         try
         {
-            var watcher = new System.Device.Location.GeoCoordinateWatcher();
-            watcher.Start();
-            if (!watcher.TryStart(false, TimeSpan.FromSeconds(8)) || watcher.Position.Location.IsUnknown)
+            var access = await Geolocator.RequestAccessAsync();
+            if (access != GeolocationAccessStatus.Allowed)
             {
                 Finish(id, false, "Место недоступно.");
                 return;
             }
-            var place = watcher.Position.Location;
-            Finish(id, true, $"{place.Latitude:0.#####}, {place.Longitude:0.#####}");
+            var locator = new Geolocator { DesiredAccuracyInMeters = 100 };
+            var place = await locator.GetGeopositionAsync();
+            var spot = place.Coordinate.Point.Position;
+            Finish(id, true, $"{spot.Latitude:0.#####}, {spot.Longitude:0.#####}");
         }
         catch (Exception)
         {
