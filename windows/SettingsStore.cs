@@ -16,6 +16,7 @@ public sealed class SettingsStore
     public bool CoreVisible { get; set; } = true;
     public double CoreX { get; set; } = double.NaN;
     public double CoreY { get; set; } = double.NaN;
+    public string SaveFolder { get; set; } = "";
 
     public SettingsStore()
     {
@@ -23,13 +24,16 @@ public sealed class SettingsStore
         Directory.CreateDirectory(dir);
         _path = Path.Combine(dir, "settings.json");
         Load();
+        Gateway = LocalAgent.Gateway;
+        Profile = LocalAgent.Profile;
+        ApiKey = "";
     }
 
     public void Save()
     {
         Gateway = NormalizeGateway(Gateway);
         Profile = NormalizeProfile(Profile);
-        var json = JsonSerializer.Serialize(new Persisted(Gateway, Profile, ApiKey, CoreVisible, CoreX, CoreY));
+        var json = JsonSerializer.Serialize(new Persisted(Gateway, Profile, ApiKey, CoreVisible, CoreX, CoreY, SaveFolder));
         File.WriteAllText(_path, json);
     }
 
@@ -46,6 +50,7 @@ public sealed class SettingsStore
             CoreVisible = stored.CoreVisible;
             CoreX = stored.CoreX;
             CoreY = stored.CoreY;
+            SaveFolder = stored.SaveFolder ?? "";
         }
         catch (JsonException)
         {
@@ -83,5 +88,6 @@ public sealed class SettingsStore
         string? ApiKey,
         bool CoreVisible,
         double CoreX,
-        double CoreY);
+        double CoreY,
+        string? SaveFolder = null);
 }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Holix Desktop
+Comment=Живой диалог Holix
+Exec=holix-desktop
+Icon=holix-desktop
+Terminal=false
+Categories=Network;Chat;
+StartupNotify=true

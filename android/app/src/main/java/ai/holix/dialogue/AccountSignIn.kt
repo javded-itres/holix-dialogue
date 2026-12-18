@@ -12,11 +12,15 @@ class AccountSignIn(private val activity: MainActivity) {
     private var nonce = ""
     private var profile = ""
     private var provider = ""
+    private var mode = "session"
+    private var apiKey = ""
     private var pending: Uri? = null
 
-    fun start(provider: String, profile: String) {
+    fun start(provider: String, profile: String, mode: String = "session", apiKey: String = "") {
         this.provider = if (provider == "google") "google" else "apple"
         this.profile = profile
+        this.mode = if (mode == "link") "link" else "session"
+        this.apiKey = apiKey
         nonce = UUID.randomUUID().toString()
         val base = activity.store.gateway.trimEnd('/')
         Thread {
@@ -63,18 +67,31 @@ class AccountSignIn(private val activity: MainActivity) {
         val used = provider.ifEmpty { "google" }
         val name = profile
         val rawNonce = nonce
+        val linking = mode == "link"
+        val keyHeader = apiKey
         Thread {
             val response = postJson(
-                "$base/v1/auth/session",
+                if (linking) "$base/v1/auth/link" else "$base/v1/auth/session",
                 JSONObject()
                     .put("provider", used)
                     .put("id_token", token)
                     .put("nonce", rawNonce)
-                    .put("profile", name)
+                    .put("profile", name),
+                if (linking) keyHeader else ""
             )
             activity.runOnUiThread {
                 val code = response.first
                 val payload = response.second
+                if (linking) {
+                    activity.pageStatus(
+                        if (code == 200) {
+                            if (used == "google") "Google привязан к профилю" else "Apple привязан к профилю"
+                        } else {
+                            payload?.optString("detail").orEmpty().ifEmpty { "Не удалось привязать" }
+                        }
+                    )
+                    return@runOnUiThread
+                }
                 val key = payload?.optString("api_key").orEmpty()
                 if (code != 200 || key.isEmpty()) {
                     activity.pageStatus(payload?.optString("detail").orEmpty().ifEmpty { "Не удалось создать ключ" })
@@ -135,7 +152,7 @@ class AccountSignIn(private val activity: MainActivity) {
         }
     }
 
-    private fun postJson(raw: String, body: JSONObject): Pair<Int, JSONObject?> {
+    private fun postJson(raw: String, body: JSONObject, apiKey: String = ""): Pair<Int, JSONObject?> {
         return try {
             val connection = (URL(raw).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -143,6 +160,7 @@ class AccountSignIn(private val activity: MainActivity) {
                 readTimeout = 20000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
+                if (apiKey.isNotEmpty()) setRequestProperty("X-API-Key", apiKey)
                 outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val code = connection.responseCode

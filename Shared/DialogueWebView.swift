@@ -31,7 +31,7 @@ enum HolixFetchProxy {
         var path=url;
         try{path=new URL(url,location.href).pathname;}catch(e){}
         var method=((init&&init.method)||(typeof input!=="string"&&input&&input.method)||"GET").toUpperCase();
-        var proxied=method!=="GET"&&(path==="/settings"||path==="/print"||path.indexOf("/media/")===0);
+        var proxied=method!=="GET"&&(path==="/settings"||path==="/print"||path==="/upload"||path==="/messengers"||path.indexOf("/media/")===0);
         if(!proxied)return orig(input,init);
         var headers=(init&&init.headers)||{};
         var body=init&&init.body!=null?String(init.body):"";
@@ -63,8 +63,8 @@ struct DialogueWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = makeWebView(context: context)
-        prepareAudio()
         load(webView)
+        DispatchQueue.main.async { self.prepareAudio() }
         return webView
     }
 
@@ -170,8 +170,7 @@ extension DialogueWebView {
         context.coordinator.bridge.settings = settings
         context.coordinator.bridge.scheme = context.coordinator.scheme
         content.add(context.coordinator.bridge, name: "holix")
-        let key = (try? JSONEncoder().encode(settings.apiKey)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
-        var source = HolixFetchProxy.source + "try{sessionStorage.setItem('holix_voice_key',\(key));}catch(e){}document.documentElement.dataset.app='native';"
+        var source = HolixFetchProxy.source + "document.documentElement.dataset.app='native';"
         #if os(iOS)
         source += "document.documentElement.dataset.platform='ios';document.documentElement.dataset.phone='1';"
         #else
@@ -205,6 +204,16 @@ extension DialogueWebView {
     func load(_ webView: WKWebView) {
         guard let page = Bundle.main.url(forResource: "page", withExtension: "html"),
               var html = try? String(contentsOf: page, encoding: .utf8) else { return }
+        let gatewayJSON = (try? JSONEncoder().encode(settings.gateway)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        let profileJSON = (try? JSONEncoder().encode(settings.profile)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        let keyJSON = (try? JSONEncoder().encode(settings.apiKey)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        #if os(macOS)
+        let localJSON = DialogueSettings.isLoopback(settings.gateway) ? "true" : "false"
+        #else
+        let localJSON = "false"
+        #endif
+        let boot = "<head><script>try{window.__holixBoot={gateway:\(gatewayJSON),profile:\(profileJSON),key:\(keyJSON),local:\(localJSON)};sessionStorage.setItem('holix_voice_key',\(keyJSON));}catch(e){}</script>"
+        html = html.replacingOccurrences(of: "<head>", with: boot)
         html = html.replacingOccurrences(of: "__HOLIX_GATEWAY__", with: settings.gateway)
         html = html.replacingOccurrences(of: "__HOLIX_PROFILE__", with: settings.profile)
         html = html.replacingOccurrences(of: "__HOLIX_REGISTER__", with: DialogueWebView.registerPage)
@@ -230,12 +239,13 @@ extension DialogueWebView {
     static func useLoudSpeaker() {
         let session = AVAudioSession.sharedInstance()
         UIDevice.current.isProximityMonitoringEnabled = false
-        try? session.setCategory(
-            .playAndRecord,
-            mode: .default,
-            options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay]
-        )
-        try? session.setActive(true)
+        if session.category != .playAndRecord {
+            try? session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay]
+            )
+        }
         routeToSpeaker()
     }
 
@@ -258,59 +268,171 @@ extension DialogueWebView {
 
 #if os(iOS)
 /// One audio session for the microphone and the loud speaker. WebKit cannot keep both.
-final class VoiceDuplex {
+final class VoiceDuplex: NSObject {
     static let shared = VoiceDuplex()
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let lock = NSLock()
     private var running = false
+    private var wanted = false
     private var tapped = false
     private var attached = false
     private var pending = Data()
     private weak var webView: WKWebView?
     private var timer: Timer?
+    private var interruptions = false
+    private var pushing = false
+    private let audioQueue = DispatchQueue(label: "holix.voice.audio")
+    private let sink = AVAudioMixerNode()
 
     func bind(_ webView: WKWebView?) {
         self.webView = webView
     }
 
     func start() {
-        DialogueWebView.useLoudSpeaker()
-        if !attached {
-            let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
-            engine.attach(player)
-            engine.connect(player, to: engine.mainMixerNode, format: format)
-            attached = true
-        }
-        if !tapped {
-            let input = engine.inputNode
-            let inputFormat = input.outputFormat(forBus: 0)
-            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { return }
-            input.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
-                self?.capture(buffer)
+        wanted = true
+        watchInterruptions()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            UIDevice.current.isProximityMonitoringEnabled = false
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                guard self.wanted else { return }
+                if !granted {
+                    self.report("denied")
+                    return
+                }
+                DispatchQueue.main.async { self.startEngine() }
             }
-            tapped = true
-        }
-        if !running {
-            do {
-                try engine.start()
-            } catch {
-                return
-            }
-            player.play()
-            running = true
-            DialogueWebView.routeToSpeaker()
-        }
-        if timer == nil {
-            let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in self?.flush() }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
         }
     }
 
+    /// The engine and its player have to run on the main thread. A background
+    /// start leaves the speaker silent. The mic tap also mutes playback unless
+    /// the input is connected somewhere, so it goes through a silent mixer.
+    private func startEngine() {
+        guard wanted else { return }
+        if running, tapped, player.isPlaying { return }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .voiceChat,
+                options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay]
+            )
+            try session.setActive(true)
+        } catch {
+            do {
+                try session.setCategory(
+                    .playAndRecord,
+                    mode: .default,
+                    options: [.defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay]
+                )
+                try session.setActive(true)
+            } catch {
+                report("failed")
+                return
+            }
+        }
+        let voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
+        if !attached {
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: voice)
+            let input = engine.inputNode
+            // Echo cancellation: the mic stays open while the speaker plays,
+            // and the agent's own voice is not treated as the user.
+            try? input.setVoiceProcessingEnabled(true)
+            let hardware = input.outputFormat(forBus: 0)
+            if hardware.sampleRate > 0, hardware.channelCount > 0 {
+                input.installTap(onBus: 0, bufferSize: 2048, format: hardware) { [weak self] buffer, _ in
+                    self?.capture(buffer)
+                }
+                tapped = true
+            }
+            attached = true
+        } else if !tapped {
+            let input = engine.inputNode
+            let hardware = input.outputFormat(forBus: 0)
+            if hardware.sampleRate > 0, hardware.channelCount > 0 {
+                input.installTap(onBus: 0, bufferSize: 2048, format: hardware) { [weak self] buffer, _ in
+                    self?.capture(buffer)
+                }
+                tapped = true
+            }
+        }
+        if !engine.isRunning {
+            do {
+                try engine.start()
+            } catch {
+                report("failed")
+                return
+            }
+        }
+        running = true
+        player.volume = 1
+        engine.mainMixerNode.outputVolume = 1
+        if !player.isPlaying { player.play() }
+        if !beeped {
+            beeped = true
+            playTone(frequency: 880, seconds: 0.18, gain: 0.22)
+        }
+        report("on")
+    }
+
+    private var beeped = false
+
+    private func playTone(frequency: Double, seconds: Double, gain: Float) {
+        let rate = 24000
+        let frames = Int(Double(rate) * seconds)
+        guard frames > 0,
+              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let dest = buffer.floatChannelData![0]
+        for index in 0..<frames {
+            let rise = Float(index) / 200
+            let fall = Float(frames - index) / 200
+            let envelope = rise < fall ? (rise < 1 ? rise : 1) : (fall < 1 ? fall : 1)
+            dest[index] = Float(sin(2 * Double.pi * frequency * Double(index) / Double(rate))) * gain * envelope
+        }
+        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        if !player.isPlaying { player.play() }
+    }
+
+    private func routeToSpeakerIfNeeded() {
+        let session = AVAudioSession.sharedInstance()
+        let external = session.currentRoute.outputs.contains { port in
+            switch port.portType {
+            case .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .airPlay, .carAudio, .usbAudio, .HDMI, .lineOut:
+                return true
+            default:
+                return false
+            }
+        }
+        if !external {
+            try? session.overrideOutputAudioPort(.speaker)
+        }
+    }
+
+    func takePending() -> Data {
+        lock.lock()
+        let data = pending
+        pending.removeAll(keepingCapacity: true)
+        lock.unlock()
+        if data.count <= 96_000 { return data }
+        return data.suffix(96_000)
+    }
+
     func stop() {
-        timer?.invalidate()
-        timer = nil
+        wanted = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.timer?.invalidate()
+            self.timer = nil
+            self.stopEngine()
+        }
+    }
+
+    private func stopEngine() {
         if tapped {
             engine.inputNode.removeTap(onBus: 0)
             tapped = false
@@ -318,9 +440,46 @@ final class VoiceDuplex {
         player.stop()
         engine.stop()
         running = false
+        beeped = false
         lock.lock()
         pending.removeAll()
         lock.unlock()
+    }
+
+    private func ensureTimer() {
+        if timer != nil { return }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.flush() }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func report(_ state: String) {
+        let body = state.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        DispatchQueue.main.async { [weak webView] in
+            webView?.evaluateJavaScript("window.holixMicState&&window.holixMicState(\"\(body)\")", completionHandler: nil)
+        }
+    }
+
+    private func watchInterruptions() {
+        if interruptions { return }
+        interruptions = true
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            guard let self else { return }
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let kind = raw.flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+            if kind == .began {
+                return
+            }
+            if kind == .ended, self.wanted {
+                DispatchQueue.main.async { [weak self] in
+                    self?.start()
+                }
+            }
+        }
     }
 
     func stopSpeaking() {
@@ -329,12 +488,16 @@ final class VoiceDuplex {
     }
 
     func speak(_ base64: String) {
-        guard let data = Data(base64Encoded: base64), data.count > 44 else { return }
-        start()
-        guard let buffer = Self.buffer(fromWav: data) else { return }
-        player.scheduleBuffer(buffer)
-        if !player.isPlaying { player.play() }
-        DialogueWebView.routeToSpeaker()
+        guard let data = Data(base64Encoded: base64), data.count > 44,
+              let buffer = Self.buffer(fromWav: data) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.wanted = true
+            self.startEngine()
+            guard self.running else { return }
+            self.player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+            if !self.player.isPlaying { self.player.play() }
+        }
     }
 
     private func capture(_ buffer: AVAudioPCMBuffer) {
@@ -360,12 +523,21 @@ final class VoiceDuplex {
 
     private func flush() {
         lock.lock()
+        if pushing {
+            if pending.count > 24_000 { pending = pending.suffix(24_000) }
+            lock.unlock()
+            return
+        }
         let data = pending
         pending.removeAll(keepingCapacity: true)
         lock.unlock()
-        guard data.count >= 2, let webView else { return }
-        let script = "window.holixPushMic&&window.holixPushMic(\"\(data.base64EncodedString())\")"
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        let clipped = data.count > 24_000 ? data.suffix(24_000) : data
+        guard clipped.count >= 2, let webView else { return }
+        pushing = true
+        let script = "window.holixPushMic&&window.holixPushMic(\"\(clipped.base64EncodedString())\")"
+        webView.evaluateJavaScript(script) { [weak self] _, _ in
+            self?.pushing = false
+        }
     }
 
     private static func buffer(fromWav data: Data) -> AVAudioPCMBuffer? {
@@ -375,11 +547,13 @@ final class VoiceDuplex {
               let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else { return nil }
         buffer.frameLength = AVAudioFrameCount(frames)
+        let dest = buffer.floatChannelData![0]
+        // subdata is not aligned for Int16. A raw bind turns every speaker into the same buzz.
         pcm.withUnsafeBytes { raw in
-            let source = raw.bindMemory(to: Int16.self)
-            let dest = buffer.floatChannelData![0]
+            guard let base = raw.baseAddress else { return }
             for index in 0..<frames {
-                dest[index] = Float(source[index]) / 32768
+                let sample = base.loadUnaligned(fromByteOffset: index * 2, as: Int16.self)
+                dest[index] = Float(sample) / 32768
             }
         }
         return buffer

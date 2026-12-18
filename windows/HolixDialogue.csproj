@@ -7,9 +7,9 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>HolixDialogue</RootNamespace>
-    <AssemblyName>HolixDialogue</AssemblyName>
-    <ApplicationTitle>Holix Dialogue</ApplicationTitle>
-    <Product>Holix Dialogue</Product>
+    <AssemblyName>HolixDesktop</AssemblyName>
+    <ApplicationTitle>Holix Desktop</ApplicationTitle>
+    <Product>Holix Desktop</Product>
     <Company>Holix</Company>
     <Version>1.0.0</Version>
     <Platforms>x64</Platforms>
@@ -26,5 +26,6 @@
 
   <ItemGroup>
     <Content Include="..\web\page.html" Link="page.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\tools\hub_catalog.py" Link="hub_catalog.py" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

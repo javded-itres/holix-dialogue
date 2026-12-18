@@ -57,6 +57,8 @@ public sealed class GatewayProxy
     {
         if (path == "/settings") return "/v1/voice/settings";
         if (path == "/print") return "/v1/voice/print";
+        if (path == "/upload") return "/v1/voice/upload";
+        if (path == "/messengers") return "/v1/voice/messengers";
         const string prefix = "/media/";
         if (!path.StartsWith(prefix, StringComparison.Ordinal)) return null;
         var token = path[prefix.Length..];

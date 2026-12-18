@@ -24,6 +24,7 @@ enum MacChrome {
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         CorePanel.shared.restore()
+        _ = LocalAgent.prepare()
     }
 }
 
@@ -42,7 +43,10 @@ struct HolixDialogueMacApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Настройки…") { MacChrome.showSettings() }
                     .keyboardShortcut(",", modifiers: .command)
-                Button("Показать ядро") { CorePanel.shared.show() }
+                Button("Только текст, без голоса") {
+                    MacChrome.webView?.evaluateJavaScript("window.holixSetTextOnly&&window.holixSetTextOnly()")
+                }
+                Button("Показать агента") { CorePanel.shared.show() }
                 Button("Боковое меню") {
                     MacChrome.webView?.evaluateJavaScript("window.holixSidebarToggle&&window.holixSidebarToggle()")
                 }
@@ -53,29 +57,29 @@ struct HolixDialogueMacApp: App {
 }
 
 enum MacAccountSignIn {
-    static func start(provider: String, gateway: String, profile: String, settings: DialogueSettings, webView: WKWebView?) {
+    static func start(provider: String, gateway: String, profile: String, settings: DialogueSettings, webView: WKWebView?, mode: String = "session", apiKey: String = "") {
         let base = DialogueSettings.normalizedGateway(gateway)
         if provider == "google" {
-            google(base: base, profile: profile, settings: settings, webView: webView)
+            google(base: base, profile: profile, settings: settings, webView: webView, mode: mode, apiKey: apiKey)
         } else {
-            apple(base: base, profile: profile, settings: settings, webView: webView)
+            apple(base: base, profile: profile, settings: settings, webView: webView, mode: mode, apiKey: apiKey)
         }
     }
 
-    private static func apple(base: String, profile: String, settings: DialogueSettings, webView: WKWebView?) {
+    private static func apple(base: String, profile: String, settings: DialogueSettings, webView: WKWebView?, mode: String, apiKey: String) {
         let nonce = UUID().uuidString
         let request = ASAuthorizationAppleIDProvider().createRequest()
         request.requestedScopes = [.fullName, .email]
         request.nonce = sha256(nonce)
         let controller = ASAuthorizationController(authorizationRequests: [request])
-        let delegate = MacAppleDelegate(nonce: nonce, base: base, profile: profile, settings: settings, webView: webView)
+        let delegate = MacAppleDelegate(nonce: nonce, base: base, profile: profile, settings: settings, webView: webView, mode: mode, apiKey: apiKey)
         MacAppleDelegate.keep = delegate
         controller.delegate = delegate
         controller.presentationContextProvider = delegate
         controller.performRequests()
     }
 
-    private static func google(base: String, profile: String, settings: DialogueSettings, webView: WKWebView?) {
+    private static func google(base: String, profile: String, settings: DialogueSettings, webView: WKWebView?, mode: String, apiKey: String) {
         guard let url = URL(string: base + "/v1/auth/providers") else { return }
         URLSession.shared.dataTask(with: url) { data, _, _ in
             let client = (try? JSONSerialization.jsonObject(with: data ?? Data()) as? [String: Any])?["google_client_id"] as? String ?? ""
@@ -99,7 +103,7 @@ enum MacAccountSignIn {
                         status("Вход через Google отменён", webView)
                         return
                     }
-                    exchange(base: base, provider: "google", token: token, nonce: nonce, profile: profile, settings: settings, webView: webView)
+                    exchange(base: base, provider: "google", token: token, nonce: nonce, profile: profile, settings: settings, webView: webView, mode: mode, apiKey: apiKey)
                 }
                 MacGoogleBox.session = session
                 session.presentationContextProvider = MacGoogleBox.shared
@@ -109,17 +113,27 @@ enum MacAccountSignIn {
         }.resume()
     }
 
-    fileprivate static func exchange(base: String, provider: String, token: String, nonce: String, profile: String, settings: DialogueSettings, webView: WKWebView?) {
-        guard let url = URL(string: base + "/v1/auth/session") else { return }
+    fileprivate static func exchange(base: String, provider: String, token: String, nonce: String, profile: String, settings: DialogueSettings, webView: WKWebView?, mode: String = "session", apiKey: String = "") {
+        let linking = mode == "link"
+        guard let url = URL(string: base + (linking ? "/v1/auth/link" : "/v1/auth/session")) else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if linking { request.setValue(apiKey, forHTTPHeaderField: "X-API-Key") }
         let body: [String: String] = ["provider": provider, "id_token": token, "nonce": nonce, "profile": profile]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         URLSession.shared.dataTask(with: request) { data, response, _ in
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
             let payload = (try? JSONSerialization.jsonObject(with: data ?? Data()) as? [String: Any]) ?? [:]
             DispatchQueue.main.async {
+                if linking {
+                    guard statusCode == 200 else {
+                        status((payload["detail"] as? String) ?? "Не удалось привязать", webView)
+                        return
+                    }
+                    status(provider == "google" ? "Google привязан к профилю" : "Apple привязан к профилю", webView)
+                    return
+                }
                 guard statusCode == 200, let key = payload["api_key"] as? String, !key.isEmpty else {
                     status((payload["detail"] as? String) ?? "Не удалось создать ключ", webView)
                     return
@@ -162,14 +176,18 @@ private final class MacAppleDelegate: NSObject, ASAuthorizationControllerDelegat
     let base: String
     let profile: String
     let settings: DialogueSettings
+    let mode: String
+    let apiKey: String
     weak var webView: WKWebView?
 
-    init(nonce: String, base: String, profile: String, settings: DialogueSettings, webView: WKWebView?) {
+    init(nonce: String, base: String, profile: String, settings: DialogueSettings, webView: WKWebView?, mode: String = "session", apiKey: String = "") {
         self.nonce = nonce
         self.base = base
         self.profile = profile
         self.settings = settings
         self.webView = webView
+        self.mode = mode
+        self.apiKey = apiKey
     }
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
@@ -181,7 +199,7 @@ private final class MacAppleDelegate: NSObject, ASAuthorizationControllerDelegat
         guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
               let tokenData = credential.identityToken,
               let token = String(data: tokenData, encoding: .utf8) else { return }
-        MacAccountSignIn.exchange(base: base, provider: "apple", token: token, nonce: nonce, profile: profile, settings: settings, webView: webView)
+        MacAccountSignIn.exchange(base: base, provider: "apple", token: token, nonce: nonce, profile: profile, settings: settings, webView: webView, mode: mode, apiKey: apiKey)
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {

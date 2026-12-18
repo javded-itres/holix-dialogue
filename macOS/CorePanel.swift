@@ -39,6 +39,9 @@ final class CorePanel: NSObject, NSWindowDelegate {
         orb.onHide = { [weak self] in self?.hide() }
         orb.onOpen = { [weak self] in self?.openMain() }
         orb.onSettings = { [weak self] in self?.openSettings() }
+        orb.onTextOnly = {
+            MacChrome.webView?.evaluateJavaScript("window.holixSetTextOnly&&window.holixSetTextOnly()")
+        }
         orb.onToggle = { [weak self] in self?.toggleAgent() }
         NotificationCenter.default.addObserver(
             self,
@@ -143,6 +146,7 @@ private final class CoreOrbView: NSView {
     var onHide: (() -> Void)?
     var onOpen: (() -> Void)?
     var onSettings: (() -> Void)?
+    var onTextOnly: (() -> Void)?
     var onToggle: (() -> Void)?
     private var downScreen = NSPoint.zero
     private var downOrigin = NSPoint.zero
@@ -210,8 +214,9 @@ private final class CoreOrbView: NSView {
         let menu = NSMenu()
         let open = NSMenuItem(title: "Открыть Holix", action: #selector(openMain), keyEquivalent: "")
         let settings = NSMenuItem(title: "Настройки…", action: #selector(showSettings), keyEquivalent: "")
-        let hide = NSMenuItem(title: "Скрыть ядро", action: #selector(hideCore), keyEquivalent: "")
-        for item in [open, settings, hide] {
+        let textOnly = NSMenuItem(title: "Только текст, без голоса", action: #selector(toggleTextOnly), keyEquivalent: "")
+        let hide = NSMenuItem(title: "Скрыть агента", action: #selector(hideCore), keyEquivalent: "")
+        for item in [open, settings, textOnly, hide] {
             item.target = self
             menu.addItem(item)
             if item === settings { menu.addItem(.separator()) }
@@ -222,6 +227,7 @@ private final class CoreOrbView: NSView {
 
     @objc private func openMain() { onOpen?() }
     @objc private func showSettings() { onSettings?() }
+    @objc private func toggleTextOnly() { onTextOnly?() }
     @objc private func hideCore() { onHide?() }
 
     override func draw(_ dirtyRect: NSRect) {

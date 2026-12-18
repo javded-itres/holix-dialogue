@@ -16,11 +16,13 @@
 		318F4C6A0651081D906E1CC4 /* DialogueWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A792CAB468EB304A1760C09 /* DialogueWebView.swift */; };
 		3D842C4EC7927C11CF672B8F /* CarPlaySceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DDAE4462DEBF1EBA5815AFC /* CarPlaySceneDelegate.swift */; };
 		3F8391023C901EE43F2ECE75 /* DialogueSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE5E3DF54EF85F1DDE16B76 /* DialogueSettings.swift */; };
+		4E9E8922E15DA5F35CEEC21F /* hub_catalog.py in Resources */ = {isa = PBXBuildFile; fileRef = C5E114CB2E6FE9F609DAF4A6 /* hub_catalog.py */; };
 		549817A8F564A86F1999659F /* CorePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 101F75BF833474CB6A78D4F9 /* CorePanel.swift */; };
 		6FB2AD965E3146EC9BA79538 /* page.html in Resources */ = {isa = PBXBuildFile; fileRef = 70056E96CC06A082B9CAE311 /* page.html */; };
 		780CF891FF573203BF1310F5 /* HolixDialogueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C2C3DCA590F702B8840EADF /* HolixDialogueApp.swift */; };
 		7B53208811B846883F6CB29E /* HolixDialogueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6F64FFC4813FDFD19D3FE70 /* HolixDialogueApp.swift */; };
 		7F988D73DDE7A0BF07CA3019 /* DialogueSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EE5E3DF54EF85F1DDE16B76 /* DialogueSettings.swift */; };
+		91BDA3514E52767E310E7622 /* LocalAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A73022A607388199C62958FD /* LocalAgent.swift */; };
 		C823EEF62AA3F25A2D857449 /* page.html in Resources */ = {isa = PBXBuildFile; fileRef = 70056E96CC06A082B9CAE311 /* page.html */; };
 		C9D98033DE0B6C7E958F3369 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AAD962249D33225396FCBDC4 /* Assets.xcassets */; };
 		D3421DE01B2C75F5758EA301 /* DialogueWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A792CAB468EB304A1760C09 /* DialogueWebView.swift */; };
@@ -45,12 +47,14 @@
 		965DBAFE7C190D1F99D24EE9 /* DeviceBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceBridge.swift; sourceTree = "<group>"; };
 		9DDAE4462DEBF1EBA5815AFC /* CarPlaySceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySceneDelegate.swift; sourceTree = "<group>"; };
 		A3559089CAF26993961B4D23 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A73022A607388199C62958FD /* LocalAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAgent.swift; sourceTree = "<group>"; };
 		AAD962249D33225396FCBDC4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B2DD63C6BC6AC74576A3ED58 /* HolixDialogue.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HolixDialogue.entitlements; sourceTree = "<group>"; };
 		B52D42773FEABA98F3248107 /* HolixDialogue.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HolixDialogue.entitlements; sourceTree = "<group>"; };
 		B8C6318C50B4A96FB649613F /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B9DE5BA04B8D15E873A2295C /* HolixSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolixSchemeHandler.swift; sourceTree = "<group>"; };
 		BED29EB97236546D502164B4 /* CarVoiceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarVoiceSession.swift; sourceTree = "<group>"; };
+		C5E114CB2E6FE9F609DAF4A6 /* hub_catalog.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = hub_catalog.py; sourceTree = "<group>"; };
 		DC00F49AE8FA928829E094F0 /* CarPlay.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CarPlay.framework; path = System/Library/Frameworks/CarPlay.framework; sourceTree = SDKROOT; };
 		EFD6DA67DBE9202DCC204DF4 /* HolixDialogue iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "HolixDialogue iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6F64FFC4813FDFD19D3FE70 /* HolixDialogueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolixDialogueApp.swift; sourceTree = "<group>"; };
@@ -74,6 +78,7 @@
 				215FE2D4EB1D38E8B2880EC4 /* iOS */,
 				9C938D277924E52BDFF0AB41 /* macOS */,
 				8CE8F6C1470F66C26A53D7C9 /* Shared */,
+				90FA9DD5FD2B3FD1002D5DAD /* tools */,
 				F3285CF5EFA0783C00140938 /* web */,
 				35FF056D95CA685BF79B141A /* Frameworks */,
 				B63803088AF9DCD4FC1B8FD7 /* Products */,
@@ -116,6 +121,14 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		90FA9DD5FD2B3FD1002D5DAD /* tools */ = {
+			isa = PBXGroup;
+			children = (
+				C5E114CB2E6FE9F609DAF4A6 /* hub_catalog.py */,
+			);
+			path = tools;
+			sourceTree = "<group>";
+		};
 		9C938D277924E52BDFF0AB41 /* macOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -124,6 +137,7 @@
 				B2DD63C6BC6AC74576A3ED58 /* HolixDialogue.entitlements */,
 				F6F64FFC4813FDFD19D3FE70 /* HolixDialogueApp.swift */,
 				879E8CEF12C8588F95002262 /* Info.plist */,
+				A73022A607388199C62958FD /* LocalAgent.swift */,
 			);
 			path = macOS;
 			sourceTree = "<group>";
@@ -226,6 +240,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F56F30794CD8C2FFAF72D829 /* Assets.xcassets in Resources */,
+				4E9E8922E15DA5F35CEEC21F /* hub_catalog.py in Resources */,
 				C823EEF62AA3F25A2D857449 /* page.html in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -252,6 +267,7 @@
 				D3421DE01B2C75F5758EA301 /* DialogueWebView.swift in Sources */,
 				7B53208811B846883F6CB29E /* HolixDialogueApp.swift in Sources */,
 				25DDBE93B1896B241B7A5B8D /* HolixSchemeHandler.swift in Sources */,
+				91BDA3514E52767E310E7622 /* LocalAgent.swift in Sources */,
 				E4E76B69A861FB47B218BB85 /* RootView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -281,7 +297,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = macOS/HolixDialogue.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = macOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -470,7 +486,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = macOS/HolixDialogue.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = macOS/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

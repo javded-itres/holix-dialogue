@@ -26,6 +26,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean("headUnit", false)
         set(value) = prefs.edit().putBoolean("headUnit", value).apply()
 
+    var saveTree: String
+        get() = prefs.getString("saveTree", "") ?: ""
+        set(value) = prefs.edit().putString("saveTree", value).apply()
+
     fun save(gateway: String, profile: String, apiKey: String, headUnit: Boolean) {
         this.gateway = gateway
         this.profile = profile

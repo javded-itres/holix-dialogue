@@ -1,4 +1,4 @@
-name: HolixDialogue
+name: HolixDesktop
 options:
   createIntermediateGroups: true
   deploymentTarget:
@@ -51,11 +51,13 @@ targets:
       - macOS
       - path: web/page.html
         buildPhase: resources
+      - path: tools/hub_catalog.py
+        buildPhase: resources
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ai.holix.dialogue.mac
-      PRODUCT_NAME: Holix Dialogue
+      PRODUCT_NAME: Holix Desktop
       INFOPLIST_FILE: macOS/Info.plist
       CODE_SIGN_ENTITLEMENTS: macOS/HolixDialogue.entitlements
       GENERATE_INFOPLIST_FILE: NO
-      ENABLE_APP_SANDBOX: YES
+      ENABLE_APP_SANDBOX: NO
       MACOSX_DEPLOYMENT_TARGET: "13.0"

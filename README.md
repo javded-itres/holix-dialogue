@@ -26,6 +26,14 @@ python3 web/server.py --host 0.0.0.0 --port 8094 --gateway http://192.168.0.10:8
 
 На этом компьютере страница открывается как `http://127.0.0.1:8094`. С телефона в той же сети — `http://<адрес-компьютера>:8094`.
 
+## Установщики
+
+Mac: `packaging/macos/make-dmg.sh` собирает `dist/Holix Desktop.dmg`. Откройте диск и перетащите Holix Desktop в «Программы».
+
+Windows: на компьютере с Windows запустите `packaging/windows/build-setup.ps1`. Если установлен Inno Setup 6, появится `dist/HolixDesktop-Setup.exe` с ярлыками и удалением. Без него в `dist/windows` остаётся готовая папка программы.
+
+Linux: на Debian или Ubuntu `packaging/linux/build-deb.sh` собирает `dist/holix-desktop_1.0.0_all.deb`. Установка добавляет Holix Desktop в меню приложений.
+
 ## Mac и iPhone
 
 В каталоге проекта:

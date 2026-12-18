@@ -34,10 +34,22 @@ jobs:
           cp web/page.html web/server.py README.md LICENSE "$stage/"
           (cd dist && zip -r -q HolixDialogue-web.zip HolixDialogue-web)
 
+      - name: Build the Linux package
+        run: |
+          set -euo pipefail
+          chmod +x packaging/linux/build-deb.sh packaging/linux/holix-desktop.sh
+          packaging/linux/build-deb.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: HolixDialogue-web
           path: dist/HolixDialogue-web.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: holix-desktop-deb
+          path: dist/holix-desktop_1.0.0_all.deb
           if-no-files-found: error
 
   windows:
@@ -51,16 +63,35 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Publish the desktop app
-        run: dotnet publish windows/HolixDialogue.csproj -c Release -r win-x64 --self-contained true -o dist/HolixDialogue
+        run: dotnet publish windows/HolixDialogue.csproj -c Release -r win-x64 --self-contained true -o dist/windows
 
       - name: Pack the app
         shell: pwsh
-        run: Compress-Archive -Path dist/HolixDialogue/* -DestinationPath HolixDialogue-windows.zip
+        run: Compress-Archive -Path dist/windows/* -DestinationPath HolixDialogue-windows.zip
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "Inno Setup compiler was not installed" }
+          & $iscc packaging/windows/HolixDesktop.iss
 
       - uses: actions/upload-artifact@v4
         with:
           name: HolixDialogue-windows
           path: HolixDialogue-windows.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HolixDesktop-Setup
+          path: dist/HolixDesktop-Setup.exe
           if-no-files-found: error
 
   android:
@@ -110,6 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild \
+            -project HolixDesktop.xcodeproj \
             -scheme "HolixDialogue macOS" \
             -destination "platform=macOS" \
             -configuration Release \
@@ -118,15 +150,21 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             -derivedDataPath build/macos \
             build
-          app=$(find build/macos/Build/Products -name "Holix Dialogue.app" -type d | head -n 1)
+          app=$(find build/macos/Build/Products -name "Holix Desktop.app" -type d | head -n 1)
           test -n "$app"
           codesign --force --deep --sign - --entitlements macOS/HolixDialogue.entitlements "$app"
           ditto -c -k --keepParent "$app" HolixDialogue-macos.zip
+          stage=$(mktemp -d)
+          ditto "$app" "$stage/Holix Desktop.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname "Holix Desktop" -srcfolder "$stage" -ov -format UDZO "Holix Desktop.dmg"
+          rm -rf "$stage"
 
       - name: Build the iOS app
         run: |
           set -euo pipefail
           xcodebuild \
+            -project HolixDesktop.xcodeproj \
             -scheme "HolixDialogue iOS" \
             -destination "generic/platform=iOS" \
             -configuration Release \
@@ -144,6 +182,12 @@ jobs:
         with:
           name: HolixDialogue-macos
           path: HolixDialogue-macos.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Holix-Desktop-dmg
+          path: Holix Desktop.dmg
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -172,16 +216,22 @@ jobs:
           body: |
             Пакеты клиента живого диалога Holix.
 
-            - `HolixDialogue-macos.zip` — приложение для Mac.
+            - `Holix Desktop.dmg` — диск для Mac: перетащите приложение в «Программы».
+            - `HolixDialogue-macos.zip` — то же приложение архивом.
             - `HolixDialogue-ios.zip` — приложение для iPhone без подписи Apple. На свой телефон его ставит Xcode с Apple ID.
             - `HolixDialogue-android.apk` — телефон и головное устройство Android.
-            - `HolixDialogue-windows.zip` — приложение для Windows.
-            - `HolixDialogue-web.zip` — страница для Linux, Windows и macOS: `python3 server.py`.
+            - `HolixDesktop-Setup.exe` — установщик Windows.
+            - `HolixDialogue-windows.zip` — приложение Windows без мастера установки.
+            - `holix-desktop_1.0.0_all.deb` — пакет Linux для меню приложений.
+            - `HolixDialogue-web.zip` — страница: `python3 server.py`.
           files: |
+            packages/Holix Desktop.dmg
             packages/HolixDialogue-macos.zip
             packages/HolixDialogue-ios.zip
             packages/HolixDialogue-android.apk
+            packages/HolixDesktop-Setup.exe
             packages/HolixDialogue-windows.zip
+            packages/holix-desktop_1.0.0_all.deb
             packages/HolixDialogue-web.zip
           draft: false
           prerelease: false

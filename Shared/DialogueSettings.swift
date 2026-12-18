@@ -9,6 +9,15 @@ final class DialogueSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 
     init() {
+        #if os(macOS)
+        let local = defaults.object(forKey: "holix.local.enabled") as? Bool ?? true
+        if local {
+            gateway = "http://127.0.0.1:8765"
+            profile = "dialogue"
+            apiKey = ""
+            return
+        }
+        #endif
         let stored = defaults.string(forKey: "holix.dialogue.gateway") ?? ""
         gateway = Self.retiredDefault(stored) ? "https://messengers.holix-agent.ru" : Self.normalizedGateway(stored)
         profile = defaults.string(forKey: "holix.dialogue.profile") ?? "default"

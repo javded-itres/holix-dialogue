@@ -81,6 +81,8 @@ final class HolixSchemeHandler: NSObject, WKURLSchemeHandler {
     private func mapped(_ path: String) -> String? {
         if path == "/settings" { return "/v1/voice/settings" }
         if path == "/print" { return "/v1/voice/print" }
+        if path == "/upload" { return "/v1/voice/upload" }
+        if path == "/messengers" { return "/v1/voice/messengers" }
         let prefix = "/media/"
         guard path.hasPrefix(prefix) else { return nil }
         let token = String(path.dropFirst(prefix.count))

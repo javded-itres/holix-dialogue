@@ -6,6 +6,8 @@
   <string>ru</string>
   <key>CFBundleDisplayName</key>
   <string>Holix</string>
+  <key>NSFaceIDUsageDescription</key>
+  <string>Holix проверяет лицо или отпечаток, чтобы открыть диалог.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

@@ -69,12 +69,20 @@
       </array>
     </dict>
   </dict>
+  <key>NSFaceIDUsageDescription</key>
+  <string>Holix проверяет лицо, чтобы открыть диалог.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Holix слушает вас во время разговора.</string>
   <key>NSCameraUsageDescription</key>
   <string>Holix снимает фото по вашей просьбе.</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>Holix показывает фото, которое вы выбрали.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Holix сохраняет сгенерированные изображения и видео в Фото.</string>
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
   <key>NSContactsUsageDescription</key>
   <string>Holix читает контакт, который вы выбрали.</string>
   <key>NSLocationWhenInUseUsageDescription</key>

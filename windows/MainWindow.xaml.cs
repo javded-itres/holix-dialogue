@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         _settings = settings;
         _core = core;
         InitializeComponent();
+        LocalAgent.Prepare();
         Loaded += async (_, _) => await Start();
         Closed += (_, _) =>
         {

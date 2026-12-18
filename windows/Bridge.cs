@@ -44,6 +44,7 @@ public sealed class Bridge
             _window.Activate();
             Run("document.getElementById('settings')?.click()");
         };
+        _core.TextOnlyRequested += () => Run("window.holixSetTextOnly&&window.holixSetTextOnly()");
         _core.Hidden += () =>
         {
             _settings.CoreVisible = false;
@@ -84,7 +85,7 @@ public sealed class Bridge
             var path=url;
             try{path=new URL(url,location.href).pathname;}catch(e){}
             var method=((init&&init.method)||'GET').toUpperCase();
-            var proxied=method!=='GET'&&(path==='/settings'||path==='/print'||path.indexOf('/media/')===0);
+            var proxied=method!=='GET'&&(path==='/settings'||path==='/print'||path==='/upload'||path==='/messengers'||path.indexOf('/media/')===0);
             if(!proxied)return orig(input,init);
             var headers=(init&&init.headers)||{};
             var apiKey=headers['X-API-Key']||headers['x-api-key']||'';
@@ -111,7 +112,7 @@ public sealed class Bridge
             .Replace("__HOLIX_GATEWAY__", _settings.Gateway)
             .Replace("__HOLIX_PROFILE__", _settings.Profile)
             .Replace("__HOLIX_REGISTER__", RegisterPage)
-            .Replace("<head>", "<head><script>try{sessionStorage.setItem('holix_voice_key'," + key + ");}catch(e){}</script>");
+            .Replace("<head>", "<head><script>try{window.__holixBoot={gateway:" + JsonSerializer.Serialize(_settings.Gateway) + ",profile:" + JsonSerializer.Serialize(_settings.Profile) + ",key:" + key + ",local:true};sessionStorage.setItem('holix_voice_key'," + key + ");}catch(e){}</script>");
         File.WriteAllText(Path.Combine(_site, "index.html"), html);
         _web.CoreWebView2.Navigate("https://holix.local/index.html");
     }
@@ -168,6 +169,100 @@ public sealed class Bridge
         var action = Text(body, "action");
         switch (action)
         {
+            case "agentsave":
+                var config = LocalAgent.Load();
+                var hub = Text(body, "hub");
+                if (hub.Length > 0) config.Hub = hub;
+                var speech = Text(body, "speechHub");
+                if (speech.Length > 0) config.SpeechHub = speech;
+                config.HubKey = Text(body, "hubKey");
+                config.Model = Text(body, "model");
+                var provider = Text(body, "provider");
+                if (provider.Length > 0) config.Provider = provider;
+                config.KeyEnv = Text(body, "keyEnv");
+                var preset = Text(body, "preset");
+                if (preset.Length > 0) config.Preset = preset;
+                var tts = Text(body, "ttsModel");
+                if (tts.Length > 0) config.TtsModel = tts;
+                var voice = Text(body, "ttsVoice");
+                if (voice.Length > 0) config.TtsVoice = voice;
+                var stt = Text(body, "sttModel");
+                if (stt.Length > 0) config.SttModel = stt;
+                config.Mcp = Text(body, "mcp");
+                var error = LocalAgent.Prepare(config);
+                if (error.Length == 0)
+                {
+                    _settings.Gateway = LocalAgent.Gateway;
+                    _settings.Profile = LocalAgent.Profile;
+                    _settings.ApiKey = "";
+                    _settings.Save();
+                    Finish(id, true, LocalAgent.Gateway);
+                }
+                else Finish(id, false, error);
+                return;
+            case "communal":
+                var communalHub = Text(body, "hub");
+                var communalPath = Text(body, "path");
+                var communalEmail = Text(body, "email");
+                var communalCode = Text(body, "code");
+                _ = Task.Run(() =>
+                {
+                    var text = LocalAgent.Communal(communalHub, communalPath, communalEmail, communalCode);
+                    Finish(id, text.Contains("\"ok\":true") || text.Contains("\"ok\": true"), text);
+                });
+                return;
+            case "models":
+                var modelHub = Text(body, "hub");
+                var modelKey = Text(body, "key");
+                _ = Task.Run(() =>
+                {
+                    var text = LocalAgent.ListModels(modelHub, modelKey);
+                    Finish(id, text.Contains("\"ok\":true"), text);
+                });
+                return;
+            case "hub":
+                var hubOp = Text(body, "op");
+                var hubSource = Text(body, "source");
+                var hubQuery = Text(body, "query");
+                var hubSpec = Text(body, "spec");
+                var hubEntry = Text(body, "entry");
+                _ = Task.Run(() =>
+                {
+                    var result = LocalAgent.Hub(
+                        hubOp.Length == 0 ? "search" : hubOp,
+                        hubSource.Length == 0 ? "clawhub" : hubSource,
+                        hubQuery,
+                        hubSpec,
+                        hubEntry);
+                    Finish(id, result.Ok, result.Text);
+                });
+                return;
+            case "agentinfo":
+                var current = LocalAgent.Load();
+                Finish(id, true, JsonSerializer.Serialize(current));
+                return;
+            case "theme":
+                var lightTheme = Text(body, "mode") == "light";
+                _window.Dispatcher.Invoke(() =>
+                {
+                    _window.Background = new System.Windows.Media.SolidColorBrush(
+                        lightTheme
+                            ? System.Windows.Media.Color.FromRgb(242, 242, 247)
+                            : System.Windows.Media.Color.FromRgb(3, 6, 12));
+                });
+                return;
+            case "clearcache":
+                try { _ = _web.CoreWebView2?.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}"); } catch (Exception) { }
+                Finish(id, true, "Кэш очищен");
+                return;
+            case "logout":
+                _settings.ApiKey = "";
+                _settings.Save();
+                ShowPage();
+                return;
+            case "checkkey":
+                _ = CheckKey(Text(body, "gateway"), Text(body, "profile"), Text(body, "apiKey"), id);
+                return;
             case "link":
                 _settings.Gateway = Text(body, "gateway");
                 _settings.Profile = Text(body, "profile");
@@ -189,7 +284,19 @@ public sealed class Bridge
                 ForwardProxy(body);
                 return;
             case "auth":
-                StartAuth(Text(body, "provider"), Text(body, "profile"));
+                StartAuth(Text(body, "provider"), Text(body, "profile"), Text(body, "mode"), Text(body, "apiKey"));
+                return;
+            case "save":
+                _ = SaveGenerated(Text(body, "token"), Text(body, "name"), Text(body, "mime"), Text(body, "folder"), id);
+                return;
+            case "pickfolder":
+                PickFolder(id);
+                return;
+            case "pickfiles":
+                _ = PickFiles(id);
+                return;
+            case "files":
+                Files(Text(body, "op"), Text(body, "path"), Text(body, "text"), id);
                 return;
         }
         if (_busy.Length > 0)
@@ -393,6 +500,25 @@ public sealed class Bridge
         Finish(id, true, "Текст скопирован.");
     }
 
+    private async Task CheckKey(string gateway, string profile, string apiKey, string id)
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(gateway) ? _settings.Gateway.TrimEnd('/') : gateway.Trim().TrimEnd('/');
+        var name = string.IsNullOrWhiteSpace(profile) ? _settings.Profile : profile.Trim();
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var request = new HttpRequestMessage(HttpMethod.Get, baseUrl + "/v1/voice/settings?profile=" + Uri.EscapeDataString(name));
+            if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+            var response = await http.SendAsync(request);
+            var code = (int)response.StatusCode;
+            Finish(id, code == 200, code == 200 ? "ok" : code is 401 or 403 ? "rejected" : "gateway");
+        }
+        catch (Exception)
+        {
+            Finish(id, false, "gateway");
+        }
+    }
+
     private void Finish(string id, bool ok, string text, string? image = null)
     {
         if (_busy == id) _busy = "";
@@ -406,12 +532,161 @@ public sealed class Bridge
         Run("window.holixCoreVisible&&window.holixCoreVisible(" + (_settings.CoreVisible ? "true" : "false") + ")");
     }
 
+    private async Task PickFiles(string id)
+    {
+        string[]? paths = null;
+        _window.Dispatcher.Invoke(() =>
+        {
+            var dialog = new System.Windows.Forms.OpenFileDialog
+            {
+                Multiselect = true,
+                Filter = "Все файлы|*.*",
+                Title = "Файлы"
+            };
+            if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) paths = dialog.FileNames;
+        });
+        if (paths == null || paths.Length == 0)
+        {
+            Finish(id, false, "Файлы не выбраны.");
+            return;
+        }
+        var lines = new List<string>();
+        foreach (var path in paths)
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length == 0 || info.Length > 12_000_000) continue;
+            var uploaded = await Upload(await File.ReadAllBytesAsync(path), info.Name);
+            if (!string.IsNullOrEmpty(uploaded)) lines.Add(info.Name + "\t" + uploaded);
+        }
+        Finish(id, lines.Count > 0, lines.Count > 0 ? string.Join("\n", lines) : "Файлы не отправлены.");
+    }
+
+    private async Task<string> Upload(byte[] data, string name)
+    {
+        var gateway = _settings.Gateway.TrimEnd('/');
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        if (_settings.ApiKey.Length > 0) http.DefaultRequestHeaders.Add("X-API-Key", _settings.ApiKey);
+        var payload = JsonSerializer.Serialize(new { name, data = Convert.ToBase64String(data) });
+        var response = await http.PostAsync(
+            gateway + "/v1/voice/upload?profile=" + Uri.EscapeDataString(_settings.Profile),
+            new StringContent(payload, Encoding.UTF8, "application/json"));
+        var raw = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode) return "";
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+        return doc.RootElement.TryGetProperty("path", out var path) ? path.GetString() ?? "" : "";
+    }
+
+    private void PickFolder(string id)
+    {
+        _window.Dispatcher.Invoke(() =>
+        {
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Папка Holix",
+                UseDescriptionForTitle = true
+            };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+            {
+                Finish(id, false, "Папка не выбрана.");
+                return;
+            }
+            _settings.SaveFolder = dialog.SelectedPath;
+            _settings.Save();
+            Finish(id, true, dialog.SelectedPath);
+        });
+    }
+
+    private async Task SaveGenerated(string token, string name, string mime, string folderHint, string id)
+    {
+        if (token.Length < 8 || token.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '_' || ch == '-')))
+        {
+            Finish(id, false, "Файл не сохранён.");
+            return;
+        }
+        try
+        {
+            var gateway = _settings.Gateway.TrimEnd('/');
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+            if (_settings.ApiKey.Length > 0) http.DefaultRequestHeaders.Add("X-API-Key", _settings.ApiKey);
+            var bytes = await http.GetByteArrayAsync(gateway + "/v1/voice/media/" + token);
+            var chosen = _settings.SaveFolder;
+            var folder = Directory.Exists(chosen)
+                ? chosen
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Holix");
+            Directory.CreateDirectory(folder);
+            var safe = string.IsNullOrWhiteSpace(name) ? (mime.StartsWith("video/") ? "holix.mp4" : "holix.png") : name.Replace("/", "-").Replace(":", "-");
+            var file = Path.Combine(folder, safe);
+            await File.WriteAllBytesAsync(file, bytes);
+            Finish(id, true, "Сохранено: " + file);
+        }
+        catch (Exception)
+        {
+            Finish(id, false, "Файл не сохранён.");
+        }
+    }
+
+    private void Files(string op, string path, string text, string id)
+    {
+        try
+        {
+            var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var roots = DriveInfo.GetDrives().Where(drive => drive.IsReady).Select(drive => drive.RootDirectory.FullName).ToList();
+            string answer;
+            if (op == "roots")
+            {
+                answer = string.Join("\n", roots);
+            }
+            else
+            {
+                var full = Path.GetFullPath(string.IsNullOrWhiteSpace(path) ? profile : path);
+                if (!roots.Any(root => full.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Finish(id, false, "Путь вне доступной файловой системы.");
+                    return;
+                }
+                if (op == "list")
+                {
+                    var lines = Directory.EnumerateFileSystemEntries(full).Take(200).Select(item =>
+                        Directory.Exists(item) ? "dir " + Path.GetFileName(item) : "file " + Path.GetFileName(item) + " " + new FileInfo(item).Length);
+                    answer = string.Join("\n", lines);
+                }
+                else if (op == "read")
+                {
+                    var bytes = File.ReadAllBytes(full);
+                    answer = bytes.Length > 0 && bytes.Take(12000).All(b => b == 9 || b == 10 || b == 13 || b >= 32)
+                        ? System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 12000))
+                        : "Двоичный файл " + bytes.Length + " байт: " + full;
+                }
+                else if (op == "write")
+                {
+                    if (!full.StartsWith(profile, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Finish(id, false, "Запись только в папку пользователя.");
+                        return;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    File.WriteAllText(full, text);
+                    answer = "Записано: " + full;
+                }
+                else
+                {
+                    answer = "";
+                }
+            }
+            Finish(id, answer.Length > 0, answer.Length > 0 ? answer : "Файловая операция не выполнена.");
+        }
+        catch (Exception)
+        {
+            Finish(id, false, "Файловая операция не выполнена.");
+        }
+    }
+
     private void Run(string script)
     {
         _window.Dispatcher.Invoke(() => _web.CoreWebView2?.ExecuteScriptAsync(script));
     }
 
-    private void StartAuth(string provider, string profile)
+    private void StartAuth(string provider, string profile, string mode, string apiKey)
     {
         var chosen = provider == "google" ? "google" : "apple";
         var nonce = Guid.NewGuid().ToString("N");
@@ -443,12 +718,12 @@ public sealed class Bridge
                     return;
                 }
                 var url = chosen == "google" ? GoogleUrl(client, nonce) : AppleUrl(appleClient, nonce);
-                OpenAuth(url, chosen, nonce, profile, gateway);
+                OpenAuth(url, chosen, nonce, profile, gateway, mode, apiKey);
             });
         });
     }
 
-    private void OpenAuth(string url, string provider, string nonce, string profile, string gateway)
+    private void OpenAuth(string url, string provider, string nonce, string profile, string gateway, string mode, string apiKey)
     {
         var env = _web.CoreWebView2?.Environment;
         if (env == null) return;
@@ -461,7 +736,7 @@ public sealed class Bridge
                 PageStatus("Вход отменён");
                 return;
             }
-            _ = Exchange(gateway, provider, token, nonce, profile);
+            _ = Exchange(gateway, provider, token, nonce, profile, mode, apiKey);
         };
         dialog.Closed += (_, _) =>
         {
@@ -470,17 +745,31 @@ public sealed class Bridge
         _ = dialog.Start(url, env);
     }
 
-    private async Task Exchange(string gateway, string provider, string token, string nonce, string profile)
+    private async Task Exchange(string gateway, string provider, string token, string nonce, string profile, string mode, string apiKey)
     {
+        var linking = string.Equals(mode, "link", StringComparison.Ordinal);
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             var payload = JsonSerializer.Serialize(new { provider, id_token = token, nonce, profile });
-            var response = await http.PostAsync(
-                gateway + "/v1/auth/session",
-                new StringContent(payload, Encoding.UTF8, "application/json"));
+            var message = new HttpRequestMessage(
+                HttpMethod.Post,
+                gateway + (linking ? "/v1/auth/link" : "/v1/auth/session"))
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            };
+            if (linking && !string.IsNullOrWhiteSpace(apiKey)) message.Headers.TryAddWithoutValidation("X-API-Key", apiKey);
+            var response = await http.SendAsync(message);
             var raw = await response.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? "{}" : raw);
+            if (linking)
+            {
+                var detail = doc.RootElement.TryGetProperty("detail", out var error) ? error.GetString() : null;
+                PageStatus(response.IsSuccessStatusCode
+                    ? (provider == "google" ? "Google привязан к профилю" : "Apple привязан к профилю")
+                    : (string.IsNullOrEmpty(detail) ? "Не удалось привязать" : detail!));
+                return;
+            }
             var key = doc.RootElement.TryGetProperty("api_key", out var api) ? api.GetString() ?? "" : "";
             if (!response.IsSuccessStatusCode || key.Length == 0)
             {

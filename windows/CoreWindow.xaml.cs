@@ -21,6 +21,7 @@ public partial class CoreWindow : Window
     public event Action? ToggleRequested;
     public event Action? OpenRequested;
     public event Action? SettingsRequested;
+    public event Action? TextOnlyRequested;
     public event Action? Hidden;
 
     public CoreWindow()
@@ -156,8 +157,9 @@ public partial class CoreWindow : Window
         var menu = new ContextMenu();
         menu.Items.Add(Item("Открыть Holix", () => OpenRequested?.Invoke()));
         menu.Items.Add(Item("Настройки…", () => SettingsRequested?.Invoke()));
+        menu.Items.Add(Item("Только текст, без голоса", () => TextOnlyRequested?.Invoke()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Скрыть ядро", () =>
+        menu.Items.Add(Item("Скрыть агента", () =>
         {
             Hide();
             Hidden?.Invoke();
