@@ -35,6 +35,8 @@ jobs:
           (cd dist && zip -r -q HolixDialogue-web.zip HolixDialogue-web)
 
       - name: Build the Linux package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           chmod +x packaging/linux/build-deb.sh packaging/linux/holix-desktop.sh
@@ -64,6 +66,11 @@ jobs:
 
       - name: Publish the desktop app
         run: dotnet publish windows/HolixDialogue.csproj -c Release -r win-x64 --self-contained true -o dist/windows
+
+      - name: Bundle the Holix agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python packaging/fetch_holix_binary.py dist/windows/holix
 
       - name: Pack the app
         shell: pwsh
@@ -138,6 +145,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build the Mac app
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           xcodebuild \
@@ -152,6 +161,8 @@ jobs:
             build
           app=$(find build/macos/Build/Products -name "Holix Desktop.app" -type d | head -n 1)
           test -n "$app"
+          python3 packaging/fetch_holix_binary.py "$app/Contents/Resources/holix"
+          xattr -dr com.apple.quarantine "$app/Contents/Resources/holix" || true
           codesign --force --deep --sign - --entitlements macOS/HolixDialogue.entitlements "$app"
           ditto -c -k --keepParent "$app" HolixDialogue-macos.zip
           stage=$(mktemp -d)

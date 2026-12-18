@@ -93,6 +93,7 @@ public static class LocalAgent
         WriteProfile(config);
         var binary = HolixBinary();
         if (binary == null) return "Агент не найден. Положите holix.exe рядом с приложением или задайте HOLIX_BIN.";
+        BootstrapOnce(binary, config);
         try { if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true); } catch (Exception) { }
         var start = new ProcessStartInfo(binary)
         {
@@ -493,11 +494,41 @@ public static class LocalAgent
         return null;
     }
 
+    private static void BootstrapOnce(string binary, Config config)
+    {
+        Directory.CreateDirectory(Home);
+        var marker = Path.Combine(Home, ".bootstrapped");
+        if (File.Exists(marker)) return;
+        try
+        {
+            var start = new ProcessStartInfo(binary)
+            {
+                WorkingDirectory = Home,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            foreach (var arg in new[]
+            {
+                "bootstrap", "-y", "--skip-telegram", "--skip-mikrollm",
+                "--skip-search", "--skip-lsp", "--profile", Profile, "--lang", "ru",
+            }) start.ArgumentList.Add(arg);
+            foreach (var pair in EnvironmentFor(config)) start.Environment[pair.Key] = pair.Value;
+            start.Environment["HOLIX_HOME"] = Home;
+            using var process = Process.Start(start);
+            process?.WaitForExit(120000);
+        }
+        catch (Exception)
+        {
+        }
+        File.WriteAllText(marker, "ok\n");
+    }
+
     public static string? HolixBinary()
     {
         var env = Environment.GetEnvironmentVariable("HOLIX_BIN");
+        var beside = Path.Combine(AppContext.BaseDirectory, "holix", "holix.exe");
         var next = Path.Combine(AppContext.BaseDirectory, "holix.exe");
-        foreach (var path in new[] { env, next })
+        foreach (var path in new[] { env, beside, next })
         {
             if (!string.IsNullOrEmpty(path) && File.Exists(path)) return path;
         }

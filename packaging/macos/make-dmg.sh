@@ -21,6 +21,9 @@ if [[ ! -d "$built" ]]; then
   echo "Не найден $built" >&2
   exit 1
 fi
+python3 "$root/packaging/fetch_holix_binary.py" "$built/Contents/Resources/holix"
+xattr -dr com.apple.quarantine "$built/Contents/Resources/holix" || true
+codesign --force --deep --sign - --entitlements "$root/macOS/HolixDialogue.entitlements" "$built"
 
 mkdir -p "$dist"
 ditto "$built" "$stage/$app_name"

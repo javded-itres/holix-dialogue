@@ -34,4 +34,5 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительно:"
 
 [Run]
+Filename: "{cmd}"; Parameters: "/C mkdir ""{userappdata}\HolixDialogue\agent"" 2>nul & set ""HOLIX_HOME={userappdata}\HolixDialogue\agent""&& ""{app}\holix\holix.exe"" bootstrap -y --skip-telegram --skip-mikrollm --skip-search --skip-lsp --profile dialogue --lang ru & echo ok> ""{userappdata}\HolixDialogue\agent\.bootstrapped"""; Flags: runasoriginaluser waituntilterminated; StatusMsg: "Настройка агента Holix..."
 Filename: "{app}\{#AppExe}"; Description: "Запустить {#AppName}"; Flags: nowait postinstall skipifsilent

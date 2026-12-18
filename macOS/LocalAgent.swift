@@ -118,6 +118,7 @@ enum LocalAgent {
             try? "binary not found\n".data(using: .utf8)?.write(to: logURL)
             return "Агент не найден. Положите исполняемый файл holix в приложение или установите Holix."
         }
+        bootstrapOnce(binary: binary, home: home, config: config)
         stopDialogueGateways()
         let task = Process()
         task.executableURL = URL(fileURLWithPath: binary)
@@ -627,11 +628,35 @@ print(" ".join(part.text.strip() for part in segments if part.text.strip()), end
         return nil
     }
 
+    private static func bootstrapOnce(binary: String, home: URL, config: Config) {
+        let marker = home.appendingPathComponent(".bootstrapped")
+        if FileManager.default.fileExists(atPath: marker.path) { return }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: binary)
+        task.arguments = [
+            "bootstrap", "-y", "--skip-telegram", "--skip-mikrollm",
+            "--skip-search", "--skip-lsp", "--profile", profile, "--lang", "ru",
+        ]
+        var env = environment(config, home: home)
+        env["HOLIX_HOME"] = home.path
+        task.environment = env
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        do { try task.run(); task.waitUntilExit() } catch {}
+        try? Data("ok\n".utf8).write(to: marker)
+    }
+
     static func holixBinary() -> String? {
         let env = ProcessInfo.processInfo.environment["HOLIX_BIN"] ?? ""
-        var paths = [env, Bundle.main.resourcePath.map { $0 + "/holix" } ?? ""]
+        let resources = Bundle.main.resourcePath ?? ""
+        var paths = [
+            env,
+            resources + "/holix/holix",
+            resources + "/holix",
+        ]
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         paths.append(contentsOf: [
+            home + "/.local/share/holix/current/holix",
             home + "/Develop/ITRES/Holix/.venv/bin/holix",
             "/opt/holix/.venv/bin/holix",
             "/usr/local/bin/holix",

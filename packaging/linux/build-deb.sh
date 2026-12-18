@@ -12,8 +12,10 @@ pkg="$stage/${name}_${version}_all"
 mkdir -p "$pkg/DEBIAN" \
   "$pkg/usr/bin" \
   "$pkg/usr/share/holix-desktop" \
+  "$pkg/usr/lib/holix-desktop" \
   "$pkg/usr/share/applications" \
   "$pkg/usr/share/icons/hicolor/256x256/apps"
+python3 "$root/packaging/fetch_holix_binary.py" "$pkg/usr/lib/holix-desktop/holix"
 
 cp "$root/web/server.py" "$root/web/page.html" "$pkg/usr/share/holix-desktop/"
 install -m 0755 "$root/packaging/linux/holix-desktop.sh" "$pkg/usr/bin/holix-desktop"
